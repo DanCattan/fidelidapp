@@ -1,0 +1,8 @@
+{
+  "projects": {
+    "dev": "fidelidapp-dev",
+    "staging": "fidelidapp-staging",
+    "prod": "fidelidapp-prod",
+    "default": "fidelidapp-kgalth"
+  }
+}

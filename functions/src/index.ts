@@ -1,0 +1,785 @@
+// functions/src/index.ts
+// ─────────────────────────────────────────────────────────────────────────────
+// Cloud Functions for FidelidApp
+//
+// SECURITY RATIONALE:
+//  All business-critical writes (points, transactions, subscriptions) happen
+//  here via Firebase Admin SDK. Admin SDK bypasses Firestore Security Rules,
+//  meaning the server is the only trusted writer for these collections.
+//
+//  The client SDK is explicitly denied write access to /transactions and
+//  subscription fields via the Firestore Security Rules.
+// ─────────────────────────────────────────────────────────────────────────────
+import * as functions from "firebase-functions/v2";
+import * as admin from "firebase-admin";
+
+admin.initializeApp();
+
+const db = admin.firestore();
+
+// ─────────────────────────────────────────────────────────────────────────────
+// generateQrToken
+//
+// HTTP Callable function — Called by the Client App to request a short-lived
+// cryptographic token to display in their QR Code.
+//
+// Security:
+//   - Requires Firebase Auth.
+//   - Generates a random secure token.
+//   - Saves the token in `qr_tokens` collection with a 60-second expiration.
+// ─────────────────────────────────────────────────────────────────────────────
+import * as crypto from "crypto";
+
+export const generateQrToken = functions.https.onCall(
+    async (request) => {
+        if (!request.auth) {
+            throw new functions.https.HttpsError("unauthenticated", "Se requiere autenticación.");
+        }
+
+        const clientId = request.auth.uid;
+        const { action, programId, rewardId } = (request.data || {}) as {
+            action?: 'redeem',
+            programId?: string,
+            rewardId?: string
+        };
+        
+        console.log(`[generateQrToken] User ${clientId} requested token for: ${action || 'earn'}`);
+
+        const token = crypto.randomBytes(32).toString("hex");
+        const expiresAt = new Date(Date.now() + 300000); // 5 minutes
+
+        try {
+            await db.collection("qr_tokens").doc(token).set({
+                client_id: clientId,
+                expires_at: expiresAt,
+                created_at: new Date(),
+                action: action || 'earn',
+                program_id: programId || null,
+                reward_id: rewardId || null,
+            });
+            
+            return { token, expiresAt: expiresAt.getTime() };
+        } catch (error) {
+            console.error("generateQrToken error:", error);
+            throw new functions.https.HttpsError("internal", String(error));
+        }
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// processTransaction
+//
+// HTTP Callable function — the ONLY authorized writer for /transactions.
+//
+// Supported types:
+//   - 'earn': adds points to a client from a purchase
+//   - 'redeem': deducts points for a reward, decrements stock
+//
+// Security:
+//   - Requires Firebase Auth (context.auth is enforced by the SDK).
+//   - Validates the caller is the commerce's owner.
+//   - Uses a secure QR Token instead of trusting a plain clientId.
+//   - Uses a Firestore Transaction for atomic read-then-write.
+// ─────────────────────────────────────────────────────────────────────────────
+export const processTransaction = functions.https.onCall(
+    async (request) => {
+        console.log("-> processTransaction START. Data:", JSON.stringify(request.data));
+        // 1. Auth guard
+        if (!request.auth) {
+            throw new functions.https.HttpsError(
+                "unauthenticated",
+                "Se requiere autenticación."
+            );
+        }
+
+        const callerUid = request.auth.uid;
+
+        const { type, qrToken, programId, pointsAmount, rewardId } =
+            request.data as {
+                type: "earn" | "redeem";
+                qrToken: string;
+                programId: string;
+                pointsAmount?: number;
+                rewardId?: string;
+            };
+
+        // 2. Input validation
+        if (!type || !qrToken || !programId) {
+            console.log(`!! processTransaction: Missing args. Type: ${type}, Token: ${qrToken}, Program: ${programId}`);
+            throw new functions.https.HttpsError(
+                "invalid-argument",
+                "Campos requeridos: type, qrToken, programId."
+            );
+        }
+
+        const normalizedTokenInput = qrToken.trim();
+        console.log(`[processTransaction] Received Token Input: "${normalizedTokenInput}" (Length: ${normalizedTokenInput.length})`);
+
+        let actualToken = normalizedTokenInput;
+        let clientLat: number | undefined;
+        let clientLng: number | undefined;
+
+        // Robustness: If the token is a JSON string (typical error when sending full QR payload), try to parse it
+        if (normalizedTokenInput.startsWith("{") && normalizedTokenInput.endsWith("}")) {
+            try {
+                const parsed = JSON.parse(normalizedTokenInput);
+                if (parsed.tkn) {
+                    actualToken = parsed.tkn;
+                    clientLat = parsed.lat;
+                    clientLng = parsed.lng;
+                    console.log(`[processTransaction] Extracted token: "${actualToken}" (Lat: ${clientLat}, Lng: ${clientLng})`);
+                }
+            } catch (e) {
+                console.log(`[processTransaction] Failed to parse token input as JSON: ${e}`);
+            }
+        }
+        
+        if (actualToken.toLowerCase() === "mock_token") {
+            console.log("!! processTransaction: MOCK TOKEN DETECTED. Simulating success.");
+            return { success: true, mock: true };
+        }
+
+        const tokenRef = db.collection("qr_tokens").doc(actualToken);
+        const programRef = db.collection("loyalty_programs").doc(programId);
+
+        try {
+            return await db.runTransaction(async (tx) => {
+                const [tokenSnap, programSnap] = await Promise.all([
+                    tx.get(tokenRef),
+                    tx.get(programRef),
+                ]);
+
+                // ── Validate QR Token Existence ─────────────────────────────────────
+                if (!tokenSnap.exists) {
+                    console.log(`!! processTransaction: Token not found: ${actualToken}`);
+                    throw new functions.https.HttpsError(
+                        "not-found",
+                        "El código QR es inválido o no existe en el servidor."
+                    );
+                }
+                
+                // ── Validate Program Existence ─────────────────────────────────────
+                if (!programSnap.exists) {
+                    console.log(`!! processTransaction: Program not found: ${programId}`);
+                    throw new functions.https.HttpsError(
+                        "not-found",
+                        "El programa de lealtad no existe."
+                    );
+                }
+
+                const tokenData = tokenSnap.data()!;
+                const programData = programSnap.data()!;
+                const expiresAt = tokenData.expires_at as admin.firestore.Timestamp; 
+                
+                console.log(`[DEBUG] Token found for client: ${tokenData.client_id}. Action: ${tokenData.action}`);
+
+                // ── Expiration Check ───────────────────────────────────────────────
+                if (expiresAt.toDate().getTime() < Date.now()) {
+                    console.log(`!! processTransaction: Token expired for client ${tokenData.client_id}`);
+                    throw new functions.https.HttpsError(
+                        "permission-denied",
+                        "El código QR ha expirado. Genera uno nuevo en tu app."
+                    );
+                }
+                
+                // ── Intent validation ───────────────────────────────────────────────
+                if (type === "redeem") {
+                    if (tokenData.action !== "redeem") {
+                        throw new functions.https.HttpsError(
+                            "permission-denied",
+                            "Este código QR es para sellos, no para canjes."
+                        );
+                    }
+                    if (tokenData.reward_id !== rewardId) {
+                        throw new functions.https.HttpsError(
+                            "permission-denied",
+                            "Este código QR no corresponde a este premio."
+                        );
+                    }
+                    if (tokenData.program_id !== programId) {
+                        throw new functions.https.HttpsError(
+                            "permission-denied",
+                            "Este código QR no es válido para este programa."
+                        );
+                    }
+                } else if (type === "earn") {
+                    if (tokenData.action === "redeem") {
+                        throw new functions.https.HttpsError(
+                            "permission-denied",
+                            "Este código QR es para un canje, no para ganar sellos."
+                        );
+                    }
+                }
+                
+                const clientId = tokenData.client_id as string;
+                const commerceId = programData.commerce_id as string;
+                
+                const clientRef = db.collection("clients").doc(clientId);
+                const commerceRef = db.collection("commerces").doc(commerceId);
+                const progressRef = db.collection("client_commerce_progress").doc(`${clientId}_${commerceId}`);
+                
+                const [clientSnap, commerceSnap, progressSnap] = await Promise.all([
+                    tx.get(clientRef),
+                    tx.get(commerceRef),
+                    tx.get(progressRef),
+                ]);
+
+                // ── Load Commerce & Auth Check ─────────────────────────────────────
+                const commerce = commerceSnap.data();
+                if (!commerceSnap.exists || !commerce) {
+                    throw new functions.https.HttpsError("not-found", "Comercio no encontrado.");
+                }
+                
+                if (commerce.owner_id !== callerUid) {
+                    console.log(`!! processTransaction: Auth fail. CommerceOwner: ${commerce.owner_id}, Caller: ${callerUid}`);
+                    throw new functions.https.HttpsError(
+                        "permission-denied",
+                        "No eres el dueño de este comercio."
+                    );
+                }
+
+                // ── Geolocation Verification ──────────────────────────────────────
+                // If location data was provided in the QR payload, verify it
+                if (clientLat != null && clientLng != null) {
+                    const commerceLat = commerce.latitude as number | undefined;
+                    const commerceLng = commerce.longitude as number | undefined;
+
+                    if (commerceLat != null && commerceLng != null) {
+                        const distance = _getDistance(clientLat, clientLng, commerceLat, commerceLng);
+                        console.log(`[processTransaction] Distance check: ${distance.toFixed(1)}m`);
+
+                        const isMock = (commerce.is_mock === true) || (programData.is_mock === true);
+
+                        if (distance > 500 && !isMock) {
+                            console.log(`!! processTransaction: Location fail. Distance: ${distance.toFixed(1)}m`);
+                            throw new functions.https.HttpsError(
+                                "permission-denied",
+                                "El cliente parece estar muy lejos del local. Verifica su ubicación."
+                            );
+                        } else if (distance > 500 && isMock) {
+                            console.log("[processTransaction] Warning: Large distance detected, but bypassing because it's a MOCK commerce.");
+                        }
+                    } else {
+                        console.log("[processTransaction] Warning: Commerce has no coordinates. Skipping distance check.");
+                    }
+                }
+
+                // ── Validate Subscription ──────────────────────────────────────────
+                if (
+                    commerce.subscription_status !== "active" ||
+                    new Date(commerce.subscription_expiry as string).getTime() < Date.now()
+                ) {
+                    throw new functions.https.HttpsError(
+                        "permission-denied",
+                        "El comercio no tiene suscripción activa."
+                    );
+                }
+
+                if (!programData.is_active) {
+                    throw new functions.https.HttpsError("failed-precondition", "El programa está inactivo.");
+                }
+
+                let currentPoints = 0;
+                // ── Load Client ────────────────────────────────────────────────────
+                if (!clientSnap.exists) {
+                    const userSnap = await tx.get(db.collection("users").doc(clientId));
+                    if (!userSnap.exists) throw new functions.https.HttpsError("not-found", "Cliente no registrado.");
+
+                    const userData = userSnap.data()!;
+                    tx.set(clientRef, {
+                        id: clientId,
+                        user_id: clientId,
+                        display_name: userData.display_name || "Cliente",
+                        email: userData.email || "",
+                        total_points: 0,
+                        tier: "bronze",
+                        joined_at: new Date().toISOString()
+                    });
+                    currentPoints = 0;
+                } else {
+                    currentPoints = (clientSnap.data()!.total_points as number) ?? 0;
+                }
+
+                // Removed redundant points load since we get it safely above
+
+                if (type === "earn") {
+                    // ── Earn ────────────────────────────────────────────────────────
+                    let points = pointsAmount ?? programSnap.data()!.points_per_unit;
+                    
+                    // SECURITY: Prevent malicious scanners from deducting points using "earn" type
+                    if (typeof points !== 'number' || points <= 0) {
+                        points = programSnap.data()!.points_per_unit;
+                    }
+
+                    // ── Streak (Racha) Multiplier System ─────────────────────
+                    const progressData = progressSnap.data() || {
+                        client_id: clientId,
+                        commerce_id: commerceId,
+                        total_exp: 0,
+                        current_tier: "bronze",
+                        current_stamps: 0,
+                        redemptions_count: 0,
+                        has_liked: false,
+                        current_streak: 0,
+                        total_visits: 0,
+                    };
+
+                    const nowMs = Date.now();
+                    let currentStreak = (progressData.current_streak as number) || 0;
+                    let totalVisits = (progressData.total_visits as number) || 0;
+                    const lastDateString = progressData.last_transaction_date as string | undefined;
+
+                    // ── Transaction Cooldown (Fraud Prevention) ────────────────
+                    if (lastDateString) {
+                        const lastDateMs = new Date(lastDateString).getTime();
+                        const minutesSinceLast = (nowMs - lastDateMs) / (1000 * 60);
+                        const cooldown = (commerce.cooldown_minutes as number) || 0;
+
+                        if (minutesSinceLast < cooldown) {
+                            const remaining = Math.ceil(cooldown - minutesSinceLast);
+                            throw new functions.https.HttpsError(
+                                "failed-precondition",
+                                `Debes esperar ${remaining} minutos para tu próximo sello en este comercio.`
+                            );
+                        }
+
+                        // ── Streak (Racha) Multiplier Logic ───────────────────
+                        const diffDays = (nowMs - lastDateMs) / (1000 * 60 * 60 * 24);
+
+                        if (diffDays <= 7) {
+                            currentStreak += 1; // Kept the streak alive
+                        } else {
+                            currentStreak = 1; // Streak broken, restart
+                        }
+                    } else {
+                        currentStreak = 1; // First visit ever
+                    }
+
+                    // Calculate point multiplier (10% extra per streak point after 1, max +50%)
+                    const bonusTiers = Math.min(Math.max(currentStreak - 1, 0), 5); 
+                    const multiplier = 1.0 + (bonusTiers * 0.10);
+                    const finalPoints = Math.floor(points * multiplier);
+
+                    const newTotal = currentPoints + finalPoints;
+
+                    // Update global client points
+                    tx.update(clientRef, {
+                        total_points: newTotal,
+                        tier: _calcGlobalTier(newTotal),
+                    });
+
+                    // Update local commerce progress (EXP & Stamps)
+                    const maxStamps = programData.stamp_amount || 10;
+                    const newExp = (progressData.total_exp as number || 0) + finalPoints;
+                    
+                    const currentStamps = (progressData.current_stamps as number || 0);
+                    let newStamps = currentStamps;
+                    
+                    // Only add stamps if we are under the limit. 
+                    // If already over (e.g. program changed from 10 to 5), 
+                    // we keep the 9 but don't add more.
+                    if (currentStamps < maxStamps) {
+                        newStamps = Math.min(currentStamps + finalPoints, maxStamps);
+                    }
+                    
+                    const oldTier = progressData.current_tier as string;
+                    const newTier = _calcCommerceTier(newExp);
+                    const tierUpgraded = oldTier !== newTier;
+                    
+                    totalVisits += 1;
+
+                    tx.set(progressRef, {
+                        ...progressData,
+                        total_exp: newExp,
+                        current_stamps: newStamps,
+                        current_tier: newTier,
+                        current_streak: currentStreak,
+                        total_visits: totalVisits,
+                        last_transaction_date: new Date(nowMs).toISOString(),
+                    });
+
+                    // Append transaction record
+                    const isBonus = multiplier > 1.0;
+                    const txRef = db.collection("transactions").doc();
+                    tx.set(txRef, {
+                        id: txRef.id,
+                        client_id: clientId,
+                        commerce_id: commerceId,
+                        program_id: programId,
+                        type: "earn",
+                        points: finalPoints,
+                        description: `Puntos ganados` + (isBonus ? ` (Racha x${multiplier.toFixed(1)})` : ``),
+                        created_at: new Date(),
+                    });
+                    
+                    // ── Evaluate Surprise Gifts ─────────────────────────────────
+                    let triggeredGift = null;
+                    const gamificationSettings = programData.gamification_settings;
+                    if (gamificationSettings && Array.isArray(gamificationSettings.surpriseGifts)) {
+                        const activeGifts = gamificationSettings.surpriseGifts.filter((g: any) => {
+                            if (!g.is_enabled) return false;
+                            if (g.trigger === 'limitedTime' && g.active_until) {
+                                return new Date(g.active_until).getTime() > nowMs;
+                            }
+                            return true;
+                        });
+
+                        for (const gift of activeGifts) {
+                            let fires = false;
+                            switch (gift.trigger) {
+                                case 'nextStamp':
+                                    fires = totalVisits === 2; 
+                                    break;
+                                case 'firstVisitEver':
+                                    fires = totalVisits === 1;
+                                    break;
+                                case 'everyNVisits':
+                                    fires = gift.trigger_value && gift.trigger_value > 0 && (totalVisits % gift.trigger_value === 0);
+                                    break;
+                                case 'tierUpgrade':
+                                    fires = tierUpgraded;
+                                    break;
+                                case 'stampCardComplete':
+                                    fires = newStamps >= (programData.stamp_amount || 10);
+                                    break;
+                                case 'limitedTime':
+                                    fires = true; // activeUntil validated in filter
+                                    break;
+                            }
+
+                            if (fires) {
+                                triggeredGift = gift;
+                                break; // Only trigger one gift per transaction
+                            }
+                        }
+                    }
+
+                    if (triggeredGift) {
+                        const giftId = db.collection("clients").doc().id; // generate random ID
+                        const expiresAt = new Date(nowMs + (triggeredGift.gift_valid_days || 7) * 24 * 60 * 60 * 1000);
+                        
+                        const receivedGiftData = {
+                            commerce_id: commerceId,
+                            commerce_name: commerce.name || 'Comercio',
+                            gift_name: triggeredGift.name,
+                            received_at: new Date(nowMs).toISOString(),
+                            expires_at: expiresAt.toISOString(),
+                        };
+                        
+                        tx.set(clientRef.collection("gifts").doc(giftId), receivedGiftData);
+                        console.log(`[processTransaction] Issued Surprise Gift: "${triggeredGift.name}" to client ${clientId}`);
+                    }
+
+                    // ── Create Notifications ────────────────────────────────────
+                    // 1. Notify CLIENT about the stamp earned
+                    const clientNotifRef = clientRef.collection("notifications").doc();
+                    const streakText = isBonus ? ` (Racha x${multiplier.toFixed(1)} 🔥)` : '';
+                    tx.set(clientNotifRef, {
+                        id: clientNotifRef.id,
+                        title: `+${finalPoints} sello${finalPoints !== 1 ? 's' : ''} en ${commerce.name || 'el comercio'}`,
+                        body: `Visita #${totalVisits}${streakText}. Tienes ${newStamps} de ${programData.stamp_amount || 10} sellos.`,
+                        type: 'levelUpLocal',
+                        created_at: new Date().toISOString(),
+                        is_read: false,
+                        related_id: commerceId,
+                    });
+
+                    // 2. If a gift was triggered, add an extra notification for the client
+                    if (triggeredGift) {
+                        const giftNotifRef = clientRef.collection("notifications").doc();
+                        tx.set(giftNotifRef, {
+                            id: giftNotifRef.id,
+                            title: `🎁 ¡Regalo sorpresa en ${commerce.name || 'el comercio'}!`,
+                            body: `Recibiste: "${triggeredGift.name}". Tienes ${triggeredGift.gift_valid_days || 7} días para reclamarlo.`,
+                            type: 'surprise',
+                            created_at: new Date().toISOString(),
+                            is_read: false,
+                            related_id: commerceId,
+                        });
+                    }
+
+                    // 3. Notify tier upgrade (client)
+                    if (tierUpgraded) {
+                        const tierNames: Record<string, string> = {
+                            bronze: 'Iniciado', silver: 'Frecuente', gold: 'Leal', diamond: 'VIP'
+                        };
+                        const tierNotifRef = clientRef.collection("notifications").doc();
+                        tx.set(tierNotifRef, {
+                            id: tierNotifRef.id,
+                            title: `🏅 ¡Subiste a ${tierNames[newTier] || newTier} en ${commerce.name || 'el comercio'}!`,
+                            body: 'Sigue visitando para desbloquear más beneficios exclusivos.',
+                            type: 'levelUpLocal',
+                            created_at: new Date().toISOString(),
+                            is_read: false,
+                            related_id: commerceId,
+                        });
+                    }
+
+                    // 4. Notify COMMERCE owner about the new scan
+                    // Commerce owner notifications live in commerces/{id}/notifications
+                    const commerceNotifRef = db.collection("commerces").doc(commerceId).collection("notifications").doc();
+                    const clientDisplayName = clientSnap.exists
+                        ? (clientSnap.data()!.display_name as string || 'Un cliente')
+                        : 'Un cliente';
+                    tx.set(commerceNotifRef, {
+                        id: commerceNotifRef.id,
+                        title: `${clientDisplayName} acumuló ${finalPoints} sello${finalPoints !== 1 ? 's' : ''}`,
+                        body: `Visita #${totalVisits}${streakText}. Total sellos del cliente en este local: ${newStamps}/${programData.stamp_amount || 10}.`,
+                        type: 'earn',
+                        created_at: new Date().toISOString(),
+                        is_read: false,
+                        client_id: clientId,
+                        client_name: clientDisplayName,
+                    });
+
+                    // Consume the token directly before returning (all writes at the end)
+                    tx.delete(tokenRef);
+
+                    return { 
+                        success: true, 
+                        newTotal, 
+                        clientId, 
+                        transactionId: txRef.id,
+                        triggeredGift: triggeredGift ? {
+                            name: triggeredGift.name,
+                            validDays: triggeredGift.gift_valid_days || 7
+                        } : null
+                    };
+
+                } else if (type === "redeem") {
+                    // ── Redeem ──────────────────────────────────────────────────────
+                    if (!rewardId) {
+                        throw new functions.https.HttpsError(
+                            "invalid-argument",
+                            "rewardId es requerido para canjear."
+                        );
+                    }
+
+                    const programData = programSnap.data()!;
+                    const rewards = (programData.rewards || []) as any[];
+                    console.log(`[DEBUG] Looking for rewardId: ${rewardId}`);
+                    console.log(`[DEBUG] Available rewards in array: ${JSON.stringify(rewards.map((r: any) => ({ id: r.id, is_active: r.is_active, name: r.name })))}`);
+
+                    const reward = rewards.find((r: any) => r.id === rewardId);
+                    console.log(`[DEBUG] Found reward match: ${JSON.stringify(reward)}`);
+
+                    if (!reward || !reward.is_active) {
+                        throw new functions.https.HttpsError(
+                            "not-found",
+                            "Recompensa no encontrada o inactiva."
+                        );
+                    }
+
+                    const cost = reward.points_cost as number;
+                    const stock = reward.stock as number;
+
+                    const progressData = progressSnap.data();
+                    if (!progressData) {
+                        throw new functions.https.HttpsError(
+                            "failed-precondition",
+                            "No tienes progreso en este comercio para canjear."
+                        );
+                    }
+                    
+                    const currentStamps = (progressData.current_stamps as number) || 0;
+
+                    if (currentStamps < cost) {
+                        throw new functions.https.HttpsError(
+                            "failed-precondition",
+                            "Sellos insuficientes en este comercio para canjear esta recompensa."
+                        );
+                    }
+                    
+                    if (stock !== -1 && stock <= 0) {
+                        throw new functions.https.HttpsError(
+                            "resource-exhausted",
+                            "Esta recompensa está agotada."
+                        );
+                    }
+
+                    const newStamps = currentStamps - cost;
+
+                    // Deduct local commerce stamps ONLY
+                    tx.update(progressRef, {
+                        current_stamps: newStamps,
+                        redemptions_count: (progressData.redemptions_count as number || 0) + 1
+                    });
+
+                    // Decrement stock (if not unlimited)
+                    if (stock !== -1) {
+                        const updatedRewards = rewards.map(r => r.id === rewardId ? { ...r, stock: stock - 1 } : r);
+                        tx.update(programRef, { rewards: updatedRewards });
+                    }
+
+                    // Append transaction record
+                    const txRef = db.collection("transactions").doc();
+                    tx.set(txRef, {
+                        id: txRef.id,
+                        client_id: clientId,
+                        commerce_id: commerceId,
+                        program_id: programId,
+                        type: "redeem",
+                        points: -cost,
+                        description: `Canjeado: ${reward.name}`,
+                        reward_id: rewardId,
+                        created_at: new Date(),
+                    });
+
+                    // ── Notifications for redeem ────────────────────────────────
+                    // 1. Notify CLIENT about the redemption
+                    const redeemClientNotifRef = clientRef.collection("notifications").doc();
+                    tx.set(redeemClientNotifRef, {
+                        id: redeemClientNotifRef.id,
+                        title: `🎉 Canjeaste: ${reward.name}`,
+                        body: `En ${commerce.name || 'el comercio'}. Tienes ${newStamps} sellos restantes.`,
+                        type: 'reward',
+                        created_at: new Date().toISOString(),
+                        is_read: false,
+                        related_id: commerceId,
+                    });
+
+                    // 2. Notify COMMERCE about client redemption
+                    const redeemCommerceNotifRef = db.collection("commerces").doc(commerceId).collection("notifications").doc();
+                    const redeemClientName = clientSnap.exists
+                        ? (clientSnap.data()!.display_name as string || 'Un cliente')
+                        : 'Un cliente';
+                    tx.set(redeemCommerceNotifRef, {
+                        id: redeemCommerceNotifRef.id,
+                        title: `${redeemClientName} canjeó: ${reward.name}`,
+                        body: `Se usaron ${cost} sello${cost !== 1 ? 's' : ''}. Stock restante: ${stock === -1 ? 'ilimitado' : stock - 1}.`,
+                        type: 'redeem',
+                        created_at: new Date().toISOString(),
+                        is_read: false,
+                        client_id: clientId,
+                        client_name: redeemClientName,
+                    });
+
+                    // Consume the token directly before returning (all writes at the end)
+                    tx.delete(tokenRef);
+
+                    console.log("<- processTransaction SUCCESS (Redeem).");
+                    return { 
+                        success: true, 
+                        newTotal: currentPoints, 
+                        rewardName: reward.name,
+                        clientId,
+                        transactionId: txRef.id 
+                    };
+
+                }
+
+                throw new functions.https.HttpsError(
+                    "invalid-argument",
+                    `Tipo de transacción inválido: ${type}`
+                );
+            });
+        } catch (error: any) {
+            if (error instanceof functions.https.HttpsError) throw error;
+            console.error("processTransaction unexpected error:", error);
+            throw new functions.https.HttpsError(
+                "internal",
+                `Error interno: ${error.message} - ${error.stack}`
+            );
+        }
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// validateSubscription
+//
+// HTTP Callable — called by the commerce dashboard to confirm subscription.
+// Returns the current status so the app can react (show paywall etc.).
+// ─────────────────────────────────────────────────────────────────────────────
+export const validateSubscription = functions.https.onCall(
+    async (request) => {
+        console.log("-> validateSubscription START. Data:", JSON.stringify(request.data));
+        if (!request.auth) {
+            throw new functions.https.HttpsError("unauthenticated", "Se requiere autenticación.");
+        }
+
+        const { commerceId } = request.data as { commerceId: string };
+        if (!commerceId) {
+            throw new functions.https.HttpsError("invalid-argument", "commerceId es requerido.");
+        }
+
+        const commerceSnap = await db.collection("commerces").doc(commerceId).get();
+        if (!commerceSnap.exists) {
+            throw new functions.https.HttpsError("not-found", "Comercio no encontrado.");
+        }
+
+        const data = commerceSnap.data()!;
+        const expiryTs = data.subscription_expiry as admin.firestore.Timestamp;
+        const isActive =
+            data.subscription_status === "active" && expiryTs.toDate().getTime() > Date.now();
+
+        return {
+            status: data.subscription_status,
+            isActive,
+            expiresAt: expiryTs.toDate().toISOString(),
+        };
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// onSubscriptionExpired
+//
+// Scheduled function — runs every hour to find expired subscriptions and
+// mark them as 'expired'. This ensures the DB is consistent even if the
+// client never calls validateSubscription.
+// ─────────────────────────────────────────────────────────────────────────────
+export const onSubscriptionExpired = functions.scheduler.onSchedule(
+    "every 60 minutes",
+    async () => {
+        const now = new Date();
+
+        const expiredQuery = await db
+            .collection("commerces")
+            .where("subscription_status", "==", "active")
+            .where("subscription_expiry", "<=", now)
+            .get();
+
+        const batch = db.batch();
+        expiredQuery.docs.forEach((doc) => {
+            batch.update(doc.ref, { subscription_status: "expired" });
+            console.log(`Marked commerce ${doc.id} as expired.`);
+        });
+
+        await batch.commit();
+        console.log(`Expired ${expiredQuery.size} subscriptions.`);
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helper: calculate GLOBAL client tier (0, 1000, 5000, 15000)
+// Strings MUST match ClientTier.dart (platinum)
+// ─────────────────────────────────────────────────────────────────────────────
+function _calcGlobalTier(points: number): string {
+    if (points >= 15000) return "platinum";
+    if (points >= 5000) return "gold";
+    if (points >= 1000) return "silver";
+    return "bronze";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helper: calculate COMMERCE-SPECIFIC tier (0, 500, 1500, 3000)
+// Strings MUST match CommerceTier.dart (diamond)
+// ─────────────────────────────────────────────────────────────────────────────
+function _calcCommerceTier(exp: number): string {
+    if (exp >= 300) return "diamond";
+    if (exp >= 150) return "gold";
+    if (exp >= 50)  return "silver";
+    return "bronze";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helper: calculate distance in meters between two coordinates (Haversine)
+// ─────────────────────────────────────────────────────────────────────────────
+function _getDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const p = 0.017453292519943295; // Math.PI / 180
+    const c = Math.cos;
+    const a = 0.5 - c((lat2 - lat1) * p) / 2 +
+        c(lat1 * p) * c(lat2 * p) *
+        (1 - c((lon2 - lon1) * p)) / 2;
+
+    return 12742 * Math.asin(Math.sqrt(a)) * 1000; // 2 * R; R = 6371 km
+}

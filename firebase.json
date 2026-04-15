@@ -1,0 +1,74 @@
+{
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099,
+      "host": "0.0.0.0"
+    },
+    "functions": {
+      "port": 5001,
+      "host": "0.0.0.0"
+    },
+    "firestore": {
+      "port": 8080,
+      "host": "0.0.0.0"
+    },
+    "ui": {
+      "enabled": true,
+      "port": 4000,
+      "host": "0.0.0.0"
+    },
+    "singleProjectMode": true
+  },
+  "flutter": {
+    "platforms": {
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "fidelidapp-kgalth",
+          "configurations": {
+            "android": "1:210716371950:android:c4ccbf270b33a72709bcff",
+            "ios": "1:210716371950:ios:1cdea1b880b27f6909bcff",
+            "macos": "1:210716371950:ios:1cdea1b880b27f6909bcff",
+            "web": "1:210716371950:web:bdb253ce38d9cef309bcff"
+          }
+        }
+      },
+      "android": {
+        "default": {
+          "projectId": "fidelidapp-kgalth",
+          "appId": "1:210716371950:android:c4ccbf270b33a72709bcff",
+          "fileOutput": "android/app/google-services.json"
+        }
+      }
+    }
+  }
+}

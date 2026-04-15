@@ -1,0 +1,42 @@
+# FidelidApp — Dart/Flutter
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── Flutter / Dart ──────────────────────────────────────────────────────────
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+pubspec.lock
+
+# ── Generated Code ───────────────────────────────────────────────────────────
+*.g.dart
+*.freezed.dart
+lib/core/di/injection.config.dart
+
+# ── Firebase — NEVER commit real credentials ─────────────────────────────────
+# Replace placeholder values in firebase_options_*.dart with real values
+# before running. Use flutterfire configure for each project.
+google-services.json
+GoogleService-Info.plist
+
+# ── IDE ──────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.iml
+
+# ── OS ───────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Cloud Functions ──────────────────────────────────────────────────────────
+functions/node_modules/
+functions/lib/
+
+# ── Testing ──────────────────────────────────────────────────────────────────
+coverage/
+
+# ── Secrets ──────────────────────────────────────────────────────────────────
+.env
+*.pem
+*.key

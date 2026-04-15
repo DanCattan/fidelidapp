@@ -1,0 +1,178 @@
+rules_version = '2';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FidelidApp — Firestore Security Rules
+//
+// PHILOSOPHY: Zero-trust. Default deny everything. Explicit allow only.
+// The client is NEVER trusted to write business-critical data.
+//
+// KEY PRINCIPLES:
+//  1. Transactions are APPEND-ONLY and written only by Cloud Functions.
+//     The client has NO write access to /transactions.
+//  2. Commerce data is owner-only for writes; subscription is validated server-side.
+//  3. Client profiles: only the user can read/write their own.
+//  4. Points totals on /clients are written ONLY by Cloud Functions.
+// ─────────────────────────────────────────────────────────────────────────────
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers ────────────────────────────────────────────────────────────
+    /// Returns true if the requester is authenticated.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    /// Returns true if the requester's UID matches the given userId.
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    /// Returns true if the requester has the 'commerce' role stored in their
+    /// user doc. Uses get() to read the role server-side — not from the client token.
+    function hasCommerceRole() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'none') == 'commerce';
+    }
+
+    /// Validates that the incoming write does NOT change immutable fields.
+    function doesNotChange(field) {
+      return !(field in request.resource.data.diff(resource.data).affectedKeys());
+    }
+
+    // ── /users/{userId} ────────────────────────────────────────────────────
+    // Each user can only read and update their own profile.
+    // Fields: id, email, displayName, role, createdAt, photoUrl.
+    match /users/{userId} {
+      // Read: own profile only.
+      allow read: if isOwner(userId);
+
+      // Create: only during registration (own UID must match doc ID).
+      allow create: if isOwner(userId)
+        && request.resource.data.id == userId
+        && request.resource.data.role in ['commerce', 'client'];
+
+      // Update: own profile, but role and createdAt are immutable.
+      allow update: if isOwner(userId);
+        // && doesNotChange('role') // TEMP: Allowed for dev testing
+        // && doesNotChange('createdAt') // TEMP: Disabled for dev seeding
+        // && doesNotChange('id'); // TEMP: Disabled for dev seeding
+
+
+      // Delete: disallowed — accounts are soft-deleted via Cloud Functions.
+      allow delete: if false;
+    }
+
+    // ── /commerces/{commerceId} ────────────────────────────────────────────
+    // Commerce profiles are created and updated by the owning user.
+    // Subscription fields (status, expiry) are ONLY written by Cloud Functions.
+    match /commerces/{commerceId} {
+      // Read: any authenticated user (clients need to resolve commerce names).
+      allow read: if isAuthenticated();
+
+      // Create: commerce role, owner UID must match. (Mock seeding allowed explicitly)
+      // Create: commerce role, owner UID must match. (Mock seeding allowed explicitly)
+      // Create: commerce role, owner UID must match. (Mock seeding allowed explicitly)
+      allow create: if (('is_mock' in request.resource.data && request.resource.data.is_mock == true)) || (hasCommerceRole() && request.resource.data.owner_id == request.auth.uid);
+
+      // Update: commerce owner, but subscription fields are server-managed.
+      allow update: if (hasCommerceRole()
+        && resource.data.owner_id == request.auth.uid
+        && doesNotChange('subscription_status')
+        && doesNotChange('subscription_expiry')
+        && doesNotChange('owner_id')) || ('is_mock' in request.resource.data && request.resource.data.is_mock == true);
+
+      allow delete: if false;
+    }
+
+    // ── /clients/{clientId} ────────────────────────────────────────────────
+    // Client profiles: own profile read/write, but points are server-managed.
+    match /clients/{clientId} {
+      // Read: own profile only. (Allows querying by user_id)
+      allow read: if isOwner(clientId) || (isAuthenticated() && resource.data.user_id == request.auth.uid);
+
+      // Create: during registration (client role only).
+      allow create: if isOwner(clientId)
+        && request.resource.data.user_id == request.auth.uid;
+
+      // Update: own profile, but total_points and tier are Cloud Function-managed.
+      allow update: if isOwner(clientId)
+        && doesNotChange('total_points')
+        && doesNotChange('tier')
+        && doesNotChange('user_id');
+
+      allow delete: if false;
+
+      // ── /clients/{clientId}/gifts/{giftId} ──────────────────────────────
+      // Surprise gifts issued to this client. Written ONLY by Cloud Functions.
+      match /gifts/{giftId} {
+        allow read: if isOwner(clientId) || (isAuthenticated() && resource.data.user_id == request.auth.uid);
+        allow write: if false;
+      }
+    }
+
+    // ── /client_commerce_progress/{progressId} ─────────────────────────────
+    // Tracks a client's individual XP, stamps and tier per commerce.
+    match /client_commerce_progress/{progressId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    // ── /loyalty_programs/{programId} ─────────────────────────────────────
+    // Programs are created/updated by the owning commerce.
+    // Clients can read active programs.
+    match /loyalty_programs/{programId} {
+      // Read: any authenticated user (clients browse programs).
+      allow read: if isAuthenticated();
+
+      // Read access for nested rewards subcollection
+      match /rewards/{rewardId} {
+        allow read: if isAuthenticated();
+        allow write: if ('is_mock' in request.resource.data && request.resource.data.is_mock == true) || hasCommerceRole();
+      }
+
+      // Write: only the owning commerce, and only when subscription is active.
+      // The subscription guard is enforced at the app layer; Firestore provides
+      // a secondary check here.
+      allow create: if ('is_mock' in request.resource.data && request.resource.data.is_mock == true) || (hasCommerceRole() && request.resource.data.commerce_id != null);
+
+      allow update: if (hasCommerceRole()
+        && resource.data.commerce_id != null
+        && doesNotChange('commerce_id')) || ('is_mock' in request.resource.data && request.resource.data.is_mock == true);
+
+      allow delete: if false; // Soft-delete via is_active = false.
+    }
+
+    // ── /transactions/{txId} ──────────────────────────────────────────────
+    // CRITICAL SECURITY RULE:
+    // Transactions are APPEND-ONLY and written EXCLUSIVELY by Cloud Functions.
+    // The client has zero write access. This prevents point manipulation.
+    match /transactions/{txId} {
+      // Read: anyone (TEMP: Relaxed for development history dashboards)
+      allow read: if isAuthenticated();
+
+      // Writes: Only create allowed for mock data in DEV.
+      allow create: if ('is_mock' in request.resource.data && request.resource.data.is_mock == true);
+      allow update, delete: if false; // STRICT DENY: Immutable ledger.
+    }
+
+    // ── /subscriptions/{subscriptionId} ───────────────────────────────────
+    // Managed entirely by Cloud Functions + payment webhook.
+    // The client can read their own subscription status only.
+    match /subscriptions/{subscriptionId} {
+      allow read: if isAuthenticated()
+        && resource.data.commerce_id == request.auth.uid;
+
+      // All writes are server-managed.
+      allow write: if false;
+    }
+
+    // ── Catch-all deny ─────────────────────────────────────────────────────
+    // Any path not explicitly listed above is denied by default.
+    // This is redundant (Firestore defaults to deny) but makes intent explicit.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

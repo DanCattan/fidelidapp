@@ -1,0 +1,44 @@
+# This file configures the analyzer, which statically analyzes Dart code to
+# check for errors, warnings, and lints.
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # Treat missing_required_param as error
+    missing_required_param: error
+    # Treat use_key_in_widget_constructors as error
+    use_key_in_widget_constructors: error
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+    - "lib/core/di/injection.config.dart"
+  plugins:
+    - custom_lint
+
+linter:
+  rules:
+    # ─── Style ───────────────────────────────────────────────────────
+    - prefer_single_quotes
+    - always_use_package_imports
+    - directives_ordering
+    - sort_constructors_first
+    - prefer_const_constructors
+    - prefer_const_declarations
+    - prefer_final_fields
+    - prefer_final_locals
+
+    # ─── Safety ──────────────────────────────────────────────────────
+    - avoid_dynamic_calls
+    - avoid_print
+    - avoid_catches_without_on_clauses
+    - cancel_subscriptions
+    - close_sinks
+
+    # ─── Clean Code ──────────────────────────────────────────────────
+    - avoid_positional_boolean_parameters
+    - prefer_named_parameters_for_constructors: false
+    - unnecessary_lambdas
+    - unnecessary_statements
+
+    # ─── Docs ────────────────────────────────────────────────────────
+    - public_member_api_docs
