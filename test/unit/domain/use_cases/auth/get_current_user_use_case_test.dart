@@ -24,6 +24,7 @@ void main() {
     displayName: 'Commerce Owner',
     role: UserRole.commerce,
     createdAt: DateTime(2024, 1, 1),
+    hasCompletedOnboarding: true,
   );
 
   setUp(() {

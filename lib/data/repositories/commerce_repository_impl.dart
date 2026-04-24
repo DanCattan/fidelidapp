@@ -5,6 +5,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fidelidapp/core/errors/failures.dart';
 import 'package:fidelidapp/core/logging/app_logger.dart';
+import 'package:fidelidapp/data/models/commerce_dto.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/subscription_status.dart';
 import 'package:fidelidapp/domain/entities/subscription_tier.dart';
@@ -80,7 +81,7 @@ final class CommerceRepositoryImpl implements ICommerceRepository {
   Commerce _mapDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
     final statusStr = data['subscription_status'] as String? ?? 'expired';
-    final tierStr = data['subscription_tier'] as String? ?? 'free';
+    final tierStr = data['subscription_tier'] as String? ?? 'lite';
 
     DateTime parseDate(dynamic val, {DateTime? fallback}) {
       if (val is Timestamp) return val.toDate();
@@ -111,15 +112,12 @@ final class CommerceRepositoryImpl implements ICommerceRepository {
     );
   }
 
-  Map<String, dynamic> _toMap(Commerce commerce) => {
-    'owner_id': commerce.ownerId,
-    'name': commerce.name,
-    'description': commerce.description,
-    'logo_url': commerce.logoUrl,
-    'subscription_status': commerce.subscriptionStatus.value,
-    'likes_count': commerce.likesCount,
-    'last_loyalty_update': commerce.lastLoyaltyUpdate != null 
-        ? Timestamp.fromDate(commerce.lastLoyaltyUpdate!) 
-        : null,
-  };
+  Map<String, dynamic> _toMap(Commerce commerce) {
+    final json = CommerceDto.fromEntity(commerce).toJson();
+    json.remove('id');
+    if (commerce.lastLoyaltyUpdate != null) {
+      json['last_loyalty_update'] = Timestamp.fromDate(commerce.lastLoyaltyUpdate!);
+    }
+    return json;
+  }
 }

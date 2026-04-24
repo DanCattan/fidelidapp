@@ -30,8 +30,8 @@ abstract class FirebaseModule {
 
   /// Provides the [FirebaseFunctions] singleton.
   ///
-  /// Defaults to the `us-central1` region — change here if your Cloud Functions
-  /// are deployed to a different region.
+  /// Forces the `us-central1` region as it's the default for our cloud functions.
   @lazySingleton
-  FirebaseFunctions get firebaseFunctions => FirebaseFunctions.instance;
+  FirebaseFunctions get firebaseFunctions =>
+      FirebaseFunctions.instanceFor(region: 'us-central1');
 }

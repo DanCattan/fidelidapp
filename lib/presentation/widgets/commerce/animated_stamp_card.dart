@@ -8,7 +8,6 @@ import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
 import 'package:fidelidapp/domain/entities/reward.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
-import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

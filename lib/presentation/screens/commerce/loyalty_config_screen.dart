@@ -4,6 +4,7 @@
 // Calls CreateLoyaltyProgramUseCase via Riverpod on submit.
 // ─────────────────────────────────────────────────────────────────────────────
 import 'package:fidelidapp/core/di/injection.dart';
+import 'package:fidelidapp/core/logging/app_logger.dart';
 import 'package:fidelidapp/core/theme/app_colors.dart';
 import 'package:fidelidapp/domain/entities/gamification_settings.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
@@ -16,7 +17,6 @@ import 'package:fidelidapp/presentation/widgets/app_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/commerce_progress.dart';
 import 'package:fidelidapp/domain/entities/subscription_tier.dart';
 import 'package:fidelidapp/presentation/widgets/commerce/animated_stamp_card.dart';
@@ -47,6 +47,7 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
   String _selectedIcon = 'star';
 
   bool _isLoading = false;
+  bool _isInitialized = false;
   String? _error;
 
   double _rewardPerStamp = 50;
@@ -219,11 +220,14 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
           );
         },
       );
-    } on Exception catch (e) {
-      setState(() {
-        _isLoading = false;
-        _error = 'Error inesperado: $e';
-      });
+    } catch (e, st) {
+      AppLogger.e('LoyaltyConfig', 'Submit failed', e, st);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _error = 'Error inesperado: $e';
+        });
+      }
     }
   }
 
@@ -232,531 +236,553 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final commerce = ref.watch(currentCommerceProvider);
-
-    if (commerce == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (commerce != null && !_isInitialized) {
+      _isInitialized = true;
     }
+
+    final activeCommerce = commerce;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Configurar Programa')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!ref.read(currentCommerceProvider)!.canModifyLoyaltySettings)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 20),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withAlpha(50),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.amber),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.timer_outlined, color: Colors.orange),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Modificación bloqueada temporalmente por Cooldown. Revisa los detalles según tu suscripción.',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              // ── REAL-TIME PREVIEW ──────────────────────────────────────────
-              const Gap(16),
-              Text(
-                'Vista Previa de tu Tarjeta',
-                style: textTheme.labelLarge?.copyWith(
-                  color: _brandColors.first,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 2,
-                ),
-              ),
-              const Gap(12),
-              AnimatedStampCard(
-                commerce: commerce.copyWith(
-                  userProgress: CommerceProgress(
-                    clientId: commerce.ownerId, // Mocking owner as user for preview
-                    commerceId: commerce.id,
-                    currentStamps: 3, 
-                    lastTransactionDate: null,
-                  ),
-                ),
-                program: widget.program.copyWith(
-                  brandColor: '#${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}',
-                  stampIcon: _selectedIcon,
-                  stampAmount: int.tryParse(_stampAmountCtrl.text) ?? 10,
-                  rewards: _rewards.isNotEmpty 
-                    ? [Reward(id: '', programId: '', name: _rewards.first.nameCtrl.text, description: '', pointsCost: 10, isActive: true, stock: -1)]
-                    : [],
-                ),
-              ),
-              const Gap(32),
-              Text('Configuración de Puntos', style: textTheme.titleMedium),
-              const Gap(16),
-
-              // Points per purchase
-              TextFormField(
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                controller: _ptsCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Puntos por unidad / compra *',
-                  prefixIcon: Icon(Icons.stars_rounded),
-                  hintText: 'Ej: 10',
-                  suffixText: 'pts',
-                ),
-                validator: (v) {
-                  if (v == null || v.isEmpty) return 'Campo requerido';
-                  final n = int.tryParse(v);
-                  if (n == null || n < 1) return 'Mínimo 1 punto';
-                  if (n > 10000) return 'Máximo 10,000 puntos';
-                  return null;
-                },
-              ),
-
-              // Target Stamps (RESTRICTED)
-              const Gap(24),
-              Text(
-                'Cantidad de Sellos',
-                style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const Gap(8),
-              if (!commerce.hasPremiumAccess)
-                SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 5, label: Text('5')),
-                    ButtonSegment(value: 10, label: Text('10')),
-                    ButtonSegment(value: 15, label: Text('15')),
-                  ],
-                  selected: {int.tryParse(_stampAmountCtrl.text) ?? 10},
-                  onSelectionChanged: (set) {
-                    setState(() {
-                      _stampAmountCtrl.text = set.first.toString();
-                    });
-                  },
-                )
-              else
-                Column(
+      body: (_isInitialized || activeCommerce != null)
+          ? SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Slider(
-                      value: (int.tryParse(_stampAmountCtrl.text) ?? 10).toDouble(),
-                      min: 1,
-                      max: 30,
-                      divisions: 29,
-                      label: _stampAmountCtrl.text,
-                      onChanged: (v) {
-                        setState(() {
-                          _stampAmountCtrl.text = v.toInt().toString();
-                        });
-                      },
-                    ),
-                    Text('Selecciona de 1 a 30 sellos (Beneficio Pro)', 
-                      style: textTheme.bodySmall),
-                  ],
-                ),
-              const Gap(24),
-
-              Text('Personalización Visual', style: textTheme.titleMedium),
-              const Gap(16),
-
-              // Color Picker
-              Text(
-                'Color representativo',
-                style: textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Gap(8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: _brandColors.map((color) {
-                  final isSelected = _selectedColor == color;
-                  return InkWell(
-                    onTap: () => setState(() => _selectedColor = color),
-                    borderRadius: BorderRadius.circular(24),
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: isSelected
-                            ? Border.all(color: colorScheme.onSurface, width: 3)
-                            : null,
-                        boxShadow: isSelected
-                            ? const [
-                                BoxShadow(color: Colors.black26, blurRadius: 4),
-                              ]
-                            : null,
-                      ),
-                      child: isSelected
-                          ? const Icon(Icons.check, color: Colors.white)
-                          : null,
-                    ),
-                  );
-                }).toList(),
-              ),
-              const Gap(24),
-
-              // Icon Picker
-              Text(
-                'Icono del sello',
-                style: textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Gap(8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: _stampIcons.entries.map((entry) {
-                  final key = entry.key;
-                  final icon = entry.value;
-                  final isSelected = _selectedIcon == key;
-                  return InkWell(
-                    onTap: () => setState(() => _selectedIcon = key),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? _selectedColor.withAlpha(50)
-                            : colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(12),
-                        border: isSelected
-                            ? Border.all(color: _selectedColor, width: 2)
-                            : Border.all(color: Colors.transparent, width: 2),
-                      ),
-                      child: Icon(
-                        icon,
-                        color: isSelected
-                            ? _selectedColor
-                            : colorScheme.onSurfaceVariant,
-                        size: 28,
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const Gap(32),
-
-              // Gamification Settings (RESTRICTED)
-              Stack(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: colorScheme.secondaryContainer.withAlpha(100),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: colorScheme.secondary.withAlpha(50),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                    if (activeCommerce != null &&
+                        !activeCommerce.canModifyLoyaltySettings)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 20),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withAlpha(50),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.amber),
+                        ),
+                        child: const Row(
                           children: [
-                            Icon(
-                              Icons.videogame_asset_rounded,
-                              color: colorScheme.secondary,
-                            ),
-                            const Gap(8),
-                            Text(
-                              'Gamificación (EXP)',
-                              style: textTheme.titleMedium?.copyWith(
-                                color: colorScheme.secondary,
-                                fontWeight: FontWeight.bold,
+                            Icon(Icons.timer_outlined, color: Colors.orange),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Modificación bloqueada temporalmente por Cooldown. Revisa los detalles según tu suscripción.',
+                                style: TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.bold),
                               ),
                             ),
                           ],
                         ),
-                        const Gap(8),
-                        Text(
-                          'Define la Experiencia (EXP) que ganarán tus clientes para subir de rango.',
-                          style: textTheme.bodySmall,
+                      ),
+                    // ── REAL-TIME PREVIEW ──────────────────────────────────────────
+                    const Gap(16),
+                    Text(
+                      'Vista Previa de tu Tarjeta',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: _brandColors.first,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2,
+                      ),
+                    ),
+                    const Gap(12),
+                    if (activeCommerce != null)
+                      AnimatedStampCard(
+                        commerce: activeCommerce.copyWith(
+                          userProgress: CommerceProgress(
+                            clientId: activeCommerce.ownerId,
+                            commerceId: activeCommerce.id,
+                            currentStamps: 3,
+                            lastTransactionDate: null,
+                          ),
                         ),
-                        const Gap(24),
-                        Text(
-                          'EXP por Sello: ${_rewardPerStamp.toInt()}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        program: widget.program.copyWith(
+                          brandColor:
+                              '#${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}',
+                          stampIcon: _selectedIcon,
+                          stampAmount: int.tryParse(_stampAmountCtrl.text) ?? 10,
+                          rewards: _rewards.isNotEmpty
+                              ? [
+                                  Reward(
+                                      id: '',
+                                      programId: '',
+                                      name: _rewards.first.nameCtrl.text,
+                                      description: '',
+                                      pointsCost: 10,
+                                      isActive: true,
+                                      stock: -1)
+                                ]
+                              : [],
                         ),
-                        Slider(
-                          value: _rewardPerStamp,
-                          min: 10,
-                          max: 200,
-                          onChanged: commerce.isExpCustomizationLocked 
-                            ? null 
-                            : (v) => setState(() => _rewardPerStamp = v),
+                      ),
+                    const Gap(32),
+                    Text('Configuración de Puntos',
+                        style: textTheme.titleMedium),
+                    const Gap(16),
+
+                    // Points per purchase
+                    TextFormField(
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      controller: _ptsCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'Puntos por unidad / compra *',
+                        prefixIcon: Icon(Icons.stars_rounded),
+                        hintText: 'Ej: 10',
+                        suffixText: 'pts',
+                      ),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) return 'Campo requerido';
+                        final n = int.tryParse(v);
+                        if (n == null || n < 1) return 'Mínimo 1 punto';
+                        if (n > 10000) return 'Máximo 10,000 puntos';
+                        return null;
+                      },
+                    ),
+
+                    // Target Stamps (RESTRICTED)
+                    const Gap(24),
+                    Text(
+                      'Cantidad de Sellos',
+                      style: textTheme.bodyMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const Gap(8),
+                    if (activeCommerce != null &&
+                        !activeCommerce.hasPremiumAccess)
+                      SegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(value: 5, label: Text('5')),
+                          ButtonSegment(value: 10, label: Text('10')),
+                          ButtonSegment(value: 15, label: Text('15')),
+                        ],
+                        selected: {int.tryParse(_stampAmountCtrl.text) ?? 10},
+                        onSelectionChanged: (set) {
+                          setState(() {
+                            _stampAmountCtrl.text = set.first.toString();
+                          });
+                        },
+                      )
+                    else
+                      Column(
+                        children: [
+                          Slider(
+                            value: (int.tryParse(_stampAmountCtrl.text) ?? 10)
+                                .toDouble(),
+                            min: 1,
+                            max: 30,
+                            divisions: 29,
+                            label: _stampAmountCtrl.text,
+                            onChanged: (v) {
+                              setState(() {
+                                _stampAmountCtrl.text = v.toInt().toString();
+                              });
+                            },
+                          ),
+                          Text('Selecciona de 1 a 30 sellos (Beneficio Pro)',
+                              style: textTheme.bodySmall),
+                        ],
+                      ),
+                    const Gap(24),
+
+                    Text('Personalización Visual',
+                        style: textTheme.titleMedium),
+                    const Gap(16),
+
+                    // Color Picker
+                    Text(
+                      'Color representativo',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Gap(8),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: _brandColors.map((color) {
+                        final isSelected = _selectedColor == color;
+                        return InkWell(
+                          onTap: () => setState(() => _selectedColor = color),
+                          borderRadius: BorderRadius.circular(24),
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                              border: isSelected
+                                  ? Border.all(color: colorScheme.onSurface, width: 3)
+                                  : null,
+                              boxShadow: isSelected
+                                  ? [
+                                      BoxShadow(color: Colors.black26, blurRadius: 4),
+                                    ]
+                                  : null,
+                            ),
+                            child: isSelected
+                                ? const Icon(Icons.check, color: Colors.white)
+                                : null,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const Gap(24),
+
+                    // Icon Picker
+                    Text(
+                      'Icono del sello',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Gap(8),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: _stampIcons.entries.map((entry) {
+                        final key = entry.key;
+                        final icon = entry.value;
+                        final isSelected = _selectedIcon == key;
+                        return InkWell(
+                          onTap: () => setState(() => _selectedIcon = key),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? _selectedColor.withAlpha(50)
+                                  : colorScheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(12),
+                              border: isSelected
+                                  ? Border.all(color: _selectedColor, width: 2)
+                                  : Border.all(color: Colors.transparent, width: 2),
+                            ),
+                            child: Icon(
+                              icon,
+                              color: isSelected
+                                  ? _selectedColor
+                                  : colorScheme.onSurfaceVariant,
+                              size: 28,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const Gap(32),
+
+                    // Gamification Settings (RESTRICTED)
+                    Stack(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondaryContainer.withAlpha(100),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: colorScheme.secondary.withAlpha(50),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.videogame_asset_rounded,
+                                    color: colorScheme.secondary,
+                                  ),
+                                  const Gap(8),
+                                  Text(
+                                    'Gamificación (EXP)',
+                                    style: textTheme.titleMedium?.copyWith(
+                                      color: colorScheme.secondary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const Gap(8),
+                              Text(
+                                'Define la Experiencia (EXP) que ganarán tus clientes para subir de rango.',
+                                style: textTheme.bodySmall,
+                              ),
+                              const Gap(24),
+                              Text(
+                                'EXP por Sello: ${_rewardPerStamp.toInt()}',
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              Slider(
+                                value: _rewardPerStamp,
+                                min: 10,
+                                max: 200,
+                                onChanged: (activeCommerce?.isExpCustomizationLocked ?? true)
+                                  ? null 
+                                  : (v) => setState(() => _rewardPerStamp = v),
+                              ),
+                              const Gap(16),
+                              Text(
+                                'EXP extra por Premio: ${_rewardPerPrize.toInt()}',
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              Slider(
+                                value: _rewardPerPrize,
+                                min: 50,
+                                max: 1000,
+                                onChanged: (activeCommerce?.isExpCustomizationLocked ?? true)
+                                  ? null 
+                                  : (v) => setState(() => _rewardPerPrize = v),
+                              ),
+                            ],
+                          ),
                         ),
-                        const Gap(16),
-                        Text(
-                          'EXP extra por Premio: ${_rewardPerPrize.toInt()}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        if (activeCommerce?.isExpCustomizationLocked ?? true)
+                          Positioned.fill(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white.withAlpha(150),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Center(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withAlpha(200),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.lock_rounded, color: Colors.amber, size: 16),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'CARACTERÍSTICA PRO',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+
+                    // Error
+                    if (_error != null) ...[
+                      const Gap(16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        Slider(
-                          value: _rewardPerPrize,
-                          min: 50,
-                          max: 1000,
-                          onChanged: commerce.isExpCustomizationLocked 
-                            ? null 
-                            : (v) => setState(() => _rewardPerPrize = v),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.error_outline,
+                              color: colorScheme.onErrorContainer,
+                            ),
+                            const Gap(8),
+                            Expanded(
+                              child: Text(
+                                _error!,
+                                style: TextStyle(color: colorScheme.onErrorContainer),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+
+                    const Gap(32),
+
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Recompensas Iniciales', style: textTheme.titleMedium),
+                        TextButton.icon(
+                          onPressed: _addReward,
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Agregar'),
                         ),
                       ],
                     ),
-                  ),
-                  if (commerce.isExpCustomizationLocked)
-                    Positioned.fill(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white.withAlpha(150),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
+                    const Gap(8),
+                    if (_rewards.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
                         child: Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withAlpha(200),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
+                          child: Text(
+                            'No hay recompensas.\nPodés agregarlas más tarde.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        ),
+                      )
+                    else
+                      ..._rewards.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final r = entry.value;
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 16),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(color: colorScheme.outlineVariant),
+                          ),
+                          color: colorScheme.surfaceContainerLow,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(Icons.lock_rounded, color: Colors.amber, size: 16),
-                                SizedBox(width: 8),
-                                Text(
-                                  'CARACTERÍSTICA PRO',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Recompensa #${idx + 1}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        color: Colors.red,
+                                      ),
+                                      onPressed: () => _removeReward(idx),
+                                    ),
+                                  ],
+                                ),
+                                const Gap(8),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Image Preview Box
+                                    Container(
+                                      width: 80,
+                                      height: 80,
+                                      decoration: BoxDecoration(
+                                        color: colorScheme.surfaceContainerHighest,
+                                        borderRadius: BorderRadius.circular(12),
+                                        image: r.imgUrlCtrl.text.isNotEmpty
+                                            ? DecorationImage(
+                                                image: NetworkImage(
+                                                  r.imgUrlCtrl.text,
+                                                ),
+                                                fit: BoxFit.cover,
+                                              )
+                                            : null,
+                                      ),
+                                      child: r.imgUrlCtrl.text.isEmpty
+                                          ? const Icon(
+                                              Icons.image_outlined,
+                                              color: Colors.grey,
+                                            )
+                                          : null,
+                                    ),
+                                    const Gap(16),
+                                    Expanded(
+                                      child: Column(
+                                        children: [
+                                          TextFormField(
+                                            autovalidateMode:
+                                                AutovalidateMode.onUserInteraction,
+                                            controller: r.nameCtrl,
+                                            style: textTheme.bodyMedium,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Nombre *',
+                                              hintText: 'Ej: 1 Helado Gratis',
+                                              isDense: true,
+                                            ),
+                                            validator: (v) => v == null || v.isEmpty
+                                                ? 'Requerido'
+                                                : null,
+                                          ),
+                                          const Gap(12),
+                                          TextFormField(
+                                            autovalidateMode:
+                                                AutovalidateMode.onUserInteraction,
+                                            controller: r.costCtrl,
+                                            keyboardType: TextInputType.number,
+                                            style: textTheme.bodyMedium,
+                                            inputFormatters: [
+                                              FilteringTextInputFormatter.digitsOnly,
+                                            ],
+                                            decoration: const InputDecoration(
+                                              labelText: 'Costo en Sellos *',
+                                              isDense: true,
+                                            ),
+                                            validator: (v) => v == null || v.isEmpty
+                                                ? 'Requerido'
+                                                : null,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Gap(12),
+                                TextFormField(
+                                  autovalidateMode:
+                                      AutovalidateMode.onUserInteraction,
+                                  controller: r.imgUrlCtrl,
+                                  style: textTheme.bodyMedium,
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: const InputDecoration(
+                                    labelText: 'URL de Imagen (Opcional)',
+                                    isDense: true,
+                                    prefixIcon: Icon(Icons.link_rounded),
                                   ),
+                                ),
+                                const Gap(12),
+                                TextFormField(
+                                  autovalidateMode:
+                                      AutovalidateMode.onUserInteraction,
+                                  controller: r.descCtrl,
+                                  style: textTheme.bodyMedium,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Descripción Corta (Opcional)',
+                                    isDense: true,
+                                  ),
+                                  maxLines: 2,
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+                        );
+                      }),
 
-              // Error
-              if (_error != null) ...[
-                const Gap(16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.error_outline,
-                        color: colorScheme.onErrorContainer,
-                      ),
-                      const Gap(8),
-                      Expanded(
-                        child: Text(
-                          _error!,
-                          style: TextStyle(color: colorScheme.onErrorContainer),
-                        ),
-                      ),
-                    ],
-                  ),
+                    const Gap(32),
+
+                    _isLoading
+                        ? const AppLoadingIndicator(height: 52)
+                        : FilledButton.icon(
+                            onPressed: _submit,
+                            icon: const Icon(Icons.check_rounded),
+                            label: const Text('Guardar Programa'),
+                          ),
+                    const Gap(8),
+                    OutlinedButton(
+                      onPressed: () => context.pop(),
+                      child: const Text('Cancelar'),
+                    ),
+                  ],
                 ),
-              ],
-
-              const Gap(32),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Recompensas Iniciales', style: textTheme.titleMedium),
-                  TextButton.icon(
-                    onPressed: _addReward,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Agregar'),
-                  ),
-                ],
               ),
-              const Gap(8),
-              if (_rewards.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(
-                    child: Text(
-                      'No hay recompensas.\nPodés agregarlas más tarde.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  ),
-                )
-              else
-                ..._rewards.asMap().entries.map((entry) {
-                  final idx = entry.key;
-                  final r = entry.value;
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: colorScheme.outlineVariant),
-                    ),
-                    color: colorScheme.surfaceContainerLow,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Recompensa #${idx + 1}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  color: Colors.red,
-                                ),
-                                onPressed: () => _removeReward(idx),
-                              ),
-                            ],
-                          ),
-                          const Gap(8),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Image Preview Box
-                              Container(
-                                width: 80,
-                                height: 80,
-                                decoration: BoxDecoration(
-                                  color: colorScheme.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(12),
-                                  image: r.imgUrlCtrl.text.isNotEmpty
-                                      ? DecorationImage(
-                                          image: NetworkImage(
-                                            r.imgUrlCtrl.text,
-                                          ),
-                                          fit: BoxFit.cover,
-                                        )
-                                      : null,
-                                ),
-                                child: r.imgUrlCtrl.text.isEmpty
-                                    ? const Icon(
-                                        Icons.image_outlined,
-                                        color: Colors.grey,
-                                      )
-                                    : null,
-                              ),
-                              const Gap(16),
-                              Expanded(
-                                child: Column(
-                                  children: [
-                                    TextFormField(
-                                      autovalidateMode:
-                                          AutovalidateMode.onUserInteraction,
-                                      controller: r.nameCtrl,
-                                      style: textTheme.bodyMedium,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Nombre *',
-                                        hintText: 'Ej: 1 Helado Gratis',
-                                        isDense: true,
-                                      ),
-                                      validator: (v) => v == null || v.isEmpty
-                                          ? 'Requerido'
-                                          : null,
-                                    ),
-                                    const Gap(12),
-                                    TextFormField(
-                                      autovalidateMode:
-                                          AutovalidateMode.onUserInteraction,
-                                      controller: r.costCtrl,
-                                      keyboardType: TextInputType.number,
-                                      style: textTheme.bodyMedium,
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.digitsOnly,
-                                      ],
-                                      decoration: const InputDecoration(
-                                        labelText: 'Costo en Sellos *',
-                                        isDense: true,
-                                      ),
-                                      validator: (v) => v == null || v.isEmpty
-                                          ? 'Requerido'
-                                          : null,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Gap(12),
-                          TextFormField(
-                            autovalidateMode:
-                                AutovalidateMode.onUserInteraction,
-                            controller: r.imgUrlCtrl,
-                            style: textTheme.bodyMedium,
-                            onChanged: (_) => setState(() {}),
-                            decoration: const InputDecoration(
-                              labelText: 'URL de Imagen (Opcional)',
-                              isDense: true,
-                              prefixIcon: Icon(Icons.link_rounded),
-                            ),
-                          ),
-                          const Gap(12),
-                          TextFormField(
-                            autovalidateMode:
-                                AutovalidateMode.onUserInteraction,
-                            controller: r.descCtrl,
-                            style: textTheme.bodyMedium,
-                            decoration: const InputDecoration(
-                              labelText: 'Descripción Corta (Opcional)',
-                              isDense: true,
-                            ),
-                            maxLines: 2,
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
-
-              const Gap(32),
-
-              _isLoading
-                  ? const AppLoadingIndicator(height: 52)
-                  : FilledButton.icon(
-                      onPressed: _submit,
-                      icon: const Icon(Icons.check_rounded),
-                      label: const Text('Guardar Programa'),
-                    ),
-              const Gap(8),
-              OutlinedButton(
-                onPressed: () => context.pop(),
-                child: const Text('Cancelar'),
-              ),
-            ],
-          ),
-        ),
-      ),
+            )
+          : const Center(child: CircularProgressIndicator()),
     );
   }
+
 }
 
 class _RewardFormData {

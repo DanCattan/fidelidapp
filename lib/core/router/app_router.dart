@@ -1,4 +1,3 @@
-// lib/core/router/app_router.dart
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
 import 'package:fidelidapp/domain/entities/promotion.dart';
@@ -22,8 +21,8 @@ import 'package:fidelidapp/presentation/screens/dashboard/dashboard_screen.dart'
 import 'package:fidelidapp/presentation/screens/favorites/favorites_screen.dart';
 import 'package:fidelidapp/presentation/screens/history/advanced_history_screen.dart';
 import 'package:fidelidapp/presentation/screens/notifications/notifications_screen.dart';
-import 'package:fidelidapp/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:fidelidapp/presentation/screens/onboarding/client_setup_screen.dart';
+import 'package:fidelidapp/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:fidelidapp/presentation/screens/products/product_management_screen.dart';
 import 'package:fidelidapp/presentation/screens/promotion/edit_promotion_screen.dart';
 import 'package:fidelidapp/presentation/screens/promotion/promotions_screen.dart';
@@ -33,7 +32,6 @@ import 'package:fidelidapp/presentation/screens/splash/splash_screen.dart';
 import 'package:fidelidapp/presentation/screens/subscription/subscription_expired_screen.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -77,39 +75,80 @@ final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 @riverpod
 GoRouter appRouter(Ref ref) {
-  // Watch role to ensurerouter rebuilds on change
-  final role = ref.watch(authProvider.select((s) => s.value?.role));
-  final isAuthenticated = role != null;
+  debugPrint('--- ROUTER: Building GoRouter instance ---');
+  // Temporary: watch authProvider directly for debugging simple reactivity
+  final authState = ref.watch(authProvider);
+  final user = authState.value;
+  final isAuthenticated = user != null;
 
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: AppRoutes.splash,
     debugLogDiagnostics: true,
     redirect: (context, state) {
+      debugPrint('--- ROUTER REDIRECT: ${state.matchedLocation} ---');
+      debugPrint('--- ROUTER REDIRECT: Auth: $isAuthenticated, Loading: ${authState.isLoading} ---');
+
+      final isSplash = state.matchedLocation == AppRoutes.splash;
+      
       final isAuthRoute =
           state.matchedLocation == AppRoutes.login ||
-          state.matchedLocation == AppRoutes.register ||
-          state.matchedLocation == AppRoutes.onboarding;
-      final isSplash = state.matchedLocation == AppRoutes.splash;
+          state.matchedLocation == AppRoutes.register;
+          
+      final isOnboardingRoute = state.matchedLocation == AppRoutes.onboarding;
+          
+      final isPublicRoute = isAuthRoute || 
+          isOnboardingRoute || 
+          state.matchedLocation == AppRoutes.registerCommerce;
+
       final isOnboardingSetup = 
           state.matchedLocation == AppRoutes.clientSetup ||
-          state.matchedLocation == AppRoutes.commerceSetup;
+          state.matchedLocation == AppRoutes.commerceSetup ||
+          state.matchedLocation == AppRoutes.registerCommerce;
 
-      if (isSplash) return null;
-
-      if (!isAuthenticated && !isAuthRoute) return AppRoutes.login;
-      
-      if (isAuthenticated) {
-        final user = ref.read(authProvider).value;
-        final isProfileIncomplete = user?.displayName.isEmpty == true;
-
-        if (isProfileIncomplete && !isOnboardingSetup && !isAuthRoute) {
-          return user?.isCommerce == true ? AppRoutes.commerceSetup : AppRoutes.clientSetup;
+      if (isSplash) {
+        if (authState.isLoading) {
+          debugPrint('--- ROUTER REDIRECT: Staying on Splash (Loading auth) ---');
+          return null;
         }
+        debugPrint('--- ROUTER REDIRECT: On Splash but auth finished. Waiting for SplashScreen to navigate. ---');
+        return null;
+      }
 
-        if (isAuthRoute) return AppRoutes.home;
+      if (authState.isLoading && !isPublicRoute) {
+        debugPrint('--- ROUTER REDIRECT: Auth is loading, staying put on ${state.matchedLocation} ---');
+        return null;
+      }
+
+      if (!isAuthenticated && !isPublicRoute) {
+        debugPrint('--- ROUTER REDIRECT: Unauthorized! Moving to LOGIN ---');
+        return AppRoutes.login;
       }
       
+      if (isAuthenticated) {
+        final isProfileIncomplete = user.displayName.isEmpty == true;
+
+        if (isProfileIncomplete && !isOnboardingSetup && !isAuthRoute && !isOnboardingRoute) {
+          debugPrint('--- ROUTER REDIRECT: Profile incomplete, moving to Onboarding Setup ---');
+          return user.isCommerce == true ? AppRoutes.commerceSetup : AppRoutes.clientSetup;
+        }
+
+        if (!user.hasCompletedOnboarding && 
+            !isOnboardingRoute && 
+            !isOnboardingSetup &&
+            !isAuthRoute) {
+          debugPrint('--- ROUTER REDIRECT: Onboarding not completed. Moving to ONBOARDING ---');
+          return AppRoutes.onboarding;
+        }
+
+        // Only redirect authenticated users to HOME if they are on LOGIN or REGISTER
+        if (isAuthRoute) {
+          debugPrint('--- ROUTER REDIRECT: Already authenticated on Login/Register, moving to HOME ---');
+          return AppRoutes.home;
+        }
+      }
+      
+      debugPrint('--- ROUTER REDIRECT: No redirect needed for ${state.matchedLocation} ---');
       return null;
     },
     routes: [

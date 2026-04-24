@@ -1,4 +1,6 @@
 // lib/presentation/widgets/achievements_modal.dart
+import 'dart:ui';
+
 import 'package:fidelidapp/domain/entities/achievement.dart';
 import 'package:fidelidapp/domain/entities/client.dart';
 import 'package:flutter/material.dart';
@@ -111,32 +113,38 @@ class _AchievementCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!isUnlocked) {
-      // Locked state: Concave/sunken inner shadow effect
-      return Container(
-        decoration: BoxDecoration(
-          color: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest.withOpacity(0.5),
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black12,
-              offset: Offset(4, 4),
-              blurRadius: 8,
-              spreadRadius: 1,
-              blurStyle: BlurStyle.inner,
+      // Locked state: Glassmorphism effect with subtle shadows
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest.withAlpha(80),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: Colors.white.withAlpha(30),
+                width: 1.5,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black12,
+                  offset: Offset(2, 2),
+                  blurRadius: 6,
+                  spreadRadius: 0,
+                  blurStyle: BlurStyle.inner,
+                ),
+                BoxShadow(
+                  color: Colors.white24,
+                  offset: Offset(-2, -2),
+                  blurRadius: 6,
+                  spreadRadius: 0,
+                  blurStyle: BlurStyle.inner,
+                ),
+              ],
             ),
-            BoxShadow(
-              color: Colors.white,
-              offset: Offset(-4, -4),
-              blurRadius: 8,
-              spreadRadius: 1,
-              blurStyle: BlurStyle.inner,
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
           children: [
             ColorFiltered(
               colorFilter: const ColorFilter.mode(
@@ -181,6 +189,8 @@ class _AchievementCard extends StatelessWidget {
             ),
           ],
         ),
+          ),
+        ),
       );
     }
 
@@ -189,25 +199,29 @@ class _AchievementCard extends StatelessWidget {
       int.parse(achievement.colorHex.replaceFirst('#', '0xFF')),
     );
 
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [color.withOpacity(0.2), color.withOpacity(0.05)],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withOpacity(0.5), width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.2),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [color.withAlpha(50), color.withAlpha(15)],
+            ),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: color.withAlpha(80), width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: color.withAlpha(10),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(achievement.iconData, size: 48, color: color),
           const Gap(8),
@@ -243,6 +257,8 @@ class _AchievementCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+      ),
       ),
     );
   }

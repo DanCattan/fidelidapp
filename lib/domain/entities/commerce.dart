@@ -64,10 +64,10 @@ class Commerce {
   /// Current subscription state.
   final SubscriptionStatus subscriptionStatus;
 
-  /// The level of access (free, trial, pro).
+  /// The level of access (lite, pro).
   final SubscriptionTier subscriptionTier;
 
-  /// UTC timestamp when the subscription expires.
+  /// UTC timestamp when the subscription expires. For 'lite', it may be far in the future or ignored during testing.
   final DateTime subscriptionExpiry;
 
   /// Commerce creation timestamp.
@@ -252,11 +252,12 @@ class Commerce {
   /// WHY: We check both status AND date so that a race condition between the
   /// Cloud Function update and the client read doesn't falsely grant access.
   bool get hasActiveSubscription =>
-      subscriptionStatus == SubscriptionStatus.active &&
+      (subscriptionStatus == SubscriptionStatus.active || 
+       subscriptionStatus == SubscriptionStatus.trial) &&
       subscriptionExpiry.isAfter(DateTime.now().toUtc());
 
   /// Returns true if the commerce has access to Premium features.
-  /// This requires either an active Pro subscription OR being in the Trial period.
+  /// This requires an active Pro subscription.
   bool get hasPremiumAccess =>
       hasActiveSubscription &&
       (subscriptionTier == SubscriptionTier.pro ||

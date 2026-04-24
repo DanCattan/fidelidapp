@@ -40,7 +40,7 @@ void main() {
     name: 'Expired Commerce',
     category: 'Retail',
     subscriptionStatus: SubscriptionStatus.expired,
-    subscriptionTier: SubscriptionTier.free,
+    subscriptionTier: SubscriptionTier.lite,
     subscriptionExpiry: DateTime.now().toUtc().subtract(
       const Duration(days: 1),
     ),

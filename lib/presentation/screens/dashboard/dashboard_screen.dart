@@ -16,6 +16,8 @@ import 'package:fidelidapp/presentation/viewmodels/client/client_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/loyalty/loyalty_program_notifier.dart';
+import 'package:fidelidapp/presentation/viewmodels/notification/notification_notifier.dart';
+import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifications_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/transaction/transaction_notifier.dart';
 import 'package:fidelidapp/presentation/widgets/achievements_modal.dart';
 import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
@@ -170,9 +172,18 @@ class _CommerceDashboard extends ConsumerWidget {
               ),
               actions: [
                 _buildDevTools(context, ref, userId),
-                IconButton(
-                  icon: const Icon(Icons.notifications_none_rounded),
-                  onPressed: () => context.push(AppRoutes.notifications),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final unread = ref.watch(unreadCommerceNotificationsCountProvider);
+                    return Badge(
+                      label: unread > 0 ? Text('$unread') : null,
+                      isLabelVisible: unread > 0,
+                      child: IconButton(
+                        icon: const Icon(Icons.notifications_none_rounded),
+                        onPressed: () => context.push(AppRoutes.notifications),
+                      ),
+                    );
+                  },
                 ),
                 const Gap(8),
               ],
@@ -689,139 +700,97 @@ class _ClientDashboardState extends ConsumerState<_ClientDashboard> {
       builder: (_) => DraggableScrollableSheet(
         initialChildSize: 0.75,
         minChildSize: 0.5,
-        maxChildSize: 0.92,
+        maxChildSize: 0.90,
         expand: false,
         builder: (_, scrollCtrl) => Container(
           decoration: BoxDecoration(
             color: colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
           ),
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+          padding: const EdgeInsets.only(top: 20),
           child: SingleChildScrollView(
             controller: scrollCtrl,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Center(
                   child: Container(
-                    width: 40,
-                    height: 4,
+                    width: 36,
+                    height: 5,
                     decoration: BoxDecoration(
-                      color: colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(2),
+                      color: colorScheme.outlineVariant.withAlpha(100),
+                      borderRadius: BorderRadius.circular(2.5),
                     ),
                   ),
                 ),
-                const Gap(16),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.stars_rounded,
-                      color: colorScheme.primary,
-                      size: 22,
+                const Gap(32),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    'Camino a Leyenda',
+                    style: textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.5,
                     ),
-                    const Gap(8),
-                    Text(
-                      'Cómo sumo puntos',
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-                const Gap(12),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer.withAlpha(80),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _guideRow(
-                        '🛍️',
-                        'Compra en un local',
-                        'Cada visita suma EXP.',
-                      ),
-                      const Gap(8),
-                      _guideRow(
-                        '📱',
-                        'Escanea el QR',
-                        'El comercio valida tu compra.',
-                      ),
-                      const Gap(8),
-                      _guideRow(
-                        '🎁',
-                        'Canjea recompensas',
-                        'Usa tus sellos para premios.',
-                      ),
-                    ],
-                  ),
-                ),
-                const Gap(16),
-                Text(
-                  'Rangos Globales',
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    textAlign: TextAlign.center,
                   ),
                 ),
                 const Gap(8),
-                _tierRow(
-                  ctx,
-                  Icons.person_outline_rounded,
-                  'Iniciado',
-                  '0–99 pts',
-                  const Color(0xFF78909C),
-                  const Color(0xFF546E7A),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Text(
+                    'Mejora tu rango interactuando con tus locales favoritos y obtén acceso a beneficios exclusivos.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.outline,
+                      height: 1.4,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-                const Gap(4),
-                _tierRow(
-                  ctx,
-                  Icons.explore_rounded,
-                  'Explorador',
-                  '100–299 pts',
-                  const Color(0xFF26A69A),
-                  const Color(0xFF00695C),
+                const Gap(32),
+
+                // ── How it works Stepper ──
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _buildStepCard(ctx, Icons.storefront_rounded, 'Visita', 'Locales\nasociados.')),
+                      const Gap(12),
+                      Expanded(child: _buildStepCard(ctx, Icons.qr_code_scanner_rounded, 'Escanea', 'Tu código\nen caja.')),
+                      const Gap(12),
+                      Expanded(child: _buildStepCard(ctx, Icons.workspace_premium_rounded, 'Asciende', 'Gana EXP\ny destaca.')),
+                    ],
+                  ),
                 ),
-                const Gap(4),
-                _tierRow(
-                  ctx,
-                  Icons.emoji_events_rounded,
-                  'Oro',
-                  '300–1,499 pts',
-                  const Color(0xFFFFB300),
-                  const Color(0xFFE65100),
+
+                const Gap(40),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    'RANGOS GLOBALES',
+                    style: textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                      color: colorScheme.outline,
+                    ),
+                  ),
                 ),
-                const Gap(4),
-                _tierRow(
-                  ctx,
-                  Icons.workspace_premium_rounded,
-                  'Platino',
-                  '1,500–5,999 pts',
-                  const Color(0xFF00BCD4),
-                  const Color(0xFF006064),
+                const Gap(16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    children: [
+                      _elegantTierRow(ctx, Icons.person_outline_rounded, 'Iniciado', '0', const Color(0xFF78909C), colorScheme),
+                      _elegantTierRow(ctx, Icons.explore_rounded, 'Explorador', '100', const Color(0xFF26A69A), colorScheme),
+                      _elegantTierRow(ctx, Icons.emoji_events_rounded, 'Oro', '300', Colors.amber.shade600, colorScheme),
+                      _elegantTierRow(ctx, Icons.workspace_premium_rounded, 'Platino', '1,500', const Color(0xFF00BCD4), colorScheme),
+                      _elegantTierRow(ctx, Icons.diamond_rounded, 'Diamante', '6,000', const Color(0xFF9C27B0), colorScheme),
+                      _elegantTierRow(ctx, Icons.auto_awesome_rounded, 'Leyenda', '12,000+', const Color(0xFFFF6D3B), colorScheme),
+                    ],
+                  ),
                 ),
-                const Gap(4),
-                _tierRow(
-                  ctx,
-                  Icons.diamond_rounded,
-                  'Diamante',
-                  '6,000–11,999 pts',
-                  const Color(0xFF9C27B0),
-                  const Color(0xFF311B92),
-                ),
-                const Gap(4),
-                _tierRow(
-                  ctx,
-                  Icons.auto_awesome_rounded,
-                  'Leyenda',
-                  '12,000+ pts',
-                  const Color(0xFFFF6F00),
-                  const Color(0xFFB71C1C),
-                ),
-                const Gap(4),
+                const Gap(48),
               ],
             ),
           ),
@@ -830,76 +799,89 @@ class _ClientDashboardState extends ConsumerState<_ClientDashboard> {
     );
   }
 
-  Widget _guideRow(String emoji, String title, String desc) {
-    final textTheme = Theme.of(context).textTheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(emoji, style: const TextStyle(fontSize: 17)),
-        const Gap(10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(desc, style: textTheme.bodySmall?.copyWith(fontSize: 11)),
-            ],
-          ),
+  Widget _buildStepCard(BuildContext context, IconData icon, String title, String subtitle) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            theme.colorScheme.primaryContainer.withAlpha(120),
+            theme.colorScheme.surfaceContainerHighest.withAlpha(60),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-      ],
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.primary.withAlpha(40)),
+        boxShadow: [
+          BoxShadow(
+            color: theme.colorScheme.primary.withAlpha(15),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary.withAlpha(30),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: theme.colorScheme.primary, size: 24),
+          ),
+          const Gap(12),
+          Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900),
+            textAlign: TextAlign.center,
+          ),
+          const Gap(4),
+          Text(
+            subtitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.outline,
+              height: 1.2,
+              fontSize: 11,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _tierRow(
-    BuildContext ctx,
-    IconData icon,
-    String name,
-    String range,
-    Color c1,
-    Color c2,
-  ) {
-    final textTheme = Theme.of(ctx).textTheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [c1.withAlpha(22), c2.withAlpha(8)]),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c1.withAlpha(60)),
-      ),
+  Widget _elegantTierRow(BuildContext context, IconData icon, String title, String minPoints, Color iconColor, ColorScheme colorScheme) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(5),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
+              color: iconColor.withAlpha(25),
               shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [c1, c2],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
             ),
-            child: Icon(icon, color: Colors.white, size: 13),
+            child: Icon(icon, size: 22, color: iconColor),
           ),
-          const Gap(10),
+          const Gap(16),
           Expanded(
             child: Text(
-              name,
-              style: textTheme.bodySmall?.copyWith(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
-                color: c1,
+                color: colorScheme.onSurface.withAlpha(220),
               ),
             ),
           ),
           Text(
-            range,
-            style: textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: c1.withAlpha(180),
+            '$minPoints pts',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colorScheme.outline,
             ),
           ),
         ],
@@ -957,9 +939,18 @@ class _ClientDashboardState extends ConsumerState<_ClientDashboard> {
               showAchievementsModal(context, client);
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => context.push(AppRoutes.notifications),
+          Consumer(
+            builder: (context, ref, _) {
+              final unread = ref.watch(unreadNotificationsCountProvider);
+              return Badge(
+                label: unread > 0 ? Text('$unread') : null,
+                isLabelVisible: unread > 0,
+                child: IconButton(
+                  icon: const Icon(Icons.notifications_outlined),
+                  onPressed: () => context.push(AppRoutes.notifications),
+                ),
+              );
+            },
           ),
           IconButton(
             icon: const Icon(Icons.collections_bookmark_rounded),
@@ -967,7 +958,6 @@ class _ClientDashboardState extends ConsumerState<_ClientDashboard> {
             color: colorScheme.primary,
             onPressed: () => context.push(AppRoutes.rutas),
           ),
-          _buildDevTools(context),
         ],
       ),
       body: RefreshIndicator(
@@ -1081,78 +1071,69 @@ class _ClientDashboardState extends ConsumerState<_ClientDashboard> {
               loading: () => const Center(child: AppLoadingIndicator()),
               error: (e, _) => Text('Error: $e'),
               data: (allCommerces) {
-                // 1. FILTER by detected city
                 final userLoc = locationAsync.value;
-                final byCity = allCommerces.where((c) {
-                  if (userLoc == null) return true;
-                  // Normalize city check
-                  final cCity = (c.city ?? '').trim().toLowerCase();
-                  final uCity = userLoc.city.trim().toLowerCase();
-                  return cCity == uCity;
-                }).toList();
+                final uCity = userLoc?.city.trim().toLowerCase() ?? '';
 
-                // 2. FILTER by search query
-                final commerces = _searchQuery.isEmpty
-                    ? byCity
-                    : byCity.where((c) {
-                        return c.name.toLowerCase().contains(_searchQuery) ||
-                            (c.category.toLowerCase().contains(_searchQuery)) ||
-                            (c.shortDescription?.toLowerCase().contains(
-                                  _searchQuery,
-                                ) ??
-                                false);
+                // 1. GLOBAL SEARCH FILTER (applies to all commerces)
+                final filtered = _searchQuery.isEmpty
+                    ? allCommerces
+                    : allCommerces.where((c) {
+                        final search = _searchQuery.toLowerCase();
+                        return c.name.toLowerCase().contains(search) ||
+                            c.category.toLowerCase().contains(search) ||
+                            (c.shortDescription?.toLowerCase().contains(search) ?? false);
                       }).toList();
 
-                if (commerces.isEmpty && _searchQuery.isNotEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 32),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.search_off_rounded,
-                          size: 56,
-                          color: colorScheme.outlineVariant,
-                        ),
-                        const Gap(12),
-                        Text(
-                          'Sin resultados para "$_searchQuery"',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.outline,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  );
-                }
+                // 2. ENHANCED RANKING & SORTING (The "Big App" way)
+                // We don't hide commerces anymore; we rank them.
+                final sorted = filtered.toList()..sort((a, b) {
+                  // Rank 1: City match
+                  final aCityMatch = (a.city ?? '').trim().toLowerCase() == uCity;
+                  final bCityMatch = (b.city ?? '').trim().toLowerCase() == uCity;
 
-                if (commerces.isEmpty) {
-                  return const AppEmptyState(
-                    icon: Icons.store_outlined,
-                    title: 'Sin comercios cercanos',
-                    message: 'Los negocios afiliados aparecerán aquí',
-                  );
+                  if (aCityMatch != bCityMatch) {
+                    return aCityMatch ? -1 : 1;
+                  }
+
+                  // Rank 2: Proximity (if coordinates available)
+                  if (userLoc != null &&
+                      a.latitude != null && a.longitude != null &&
+                      b.latitude != null && b.longitude != null) {
+                    final distA = locationService.getDistanceInMeters(
+                      userLoc.latitude, userLoc.longitude, a.latitude!, a.longitude!);
+                    final distB = locationService.getDistanceInMeters(
+                      userLoc.latitude, userLoc.longitude, b.latitude!, b.longitude!);
+                    return distA.compareTo(distB);
+                  }
+
+                  return 0;
+                });
+
+                if (sorted.isEmpty) {
+                  return _searchQuery.isNotEmpty
+                      ? _buildNoSearchResults(context, colorScheme, textTheme)
+                      : const AppEmptyState(
+                          icon: Icons.store_outlined,
+                          title: 'Aún no hay locales',
+                          message: 'Los comercios afiliados aparecerán aquí pronto.',
+                        );
                 }
 
                 return Column(
-                  children: commerces.map((c) {
+                  children: sorted.map((c) {
                     double? distance;
-                    if (locationAsync.hasValue) {
-                      final userLoc = locationAsync.value!;
-                      if (c.latitude != null && c.longitude != null) {
-                        distance = locationService.getDistanceInMeters(
-                          userLoc.latitude,
-                          userLoc.longitude,
-                          c.latitude!,
-                          c.longitude!,
-                        );
-                      }
+                    if (userLoc != null && c.latitude != null && c.longitude != null) {
+                      distance = locationService.getDistanceInMeters(
+                        userLoc.latitude,
+                        userLoc.longitude,
+                        c.latitude!,
+                        c.longitude!,
+                      );
                     }
                     return GamifiedCommerceCard(
                       commerce: c,
                       distanceInMeters: distance,
-                      onTap: () =>
-                          context.push(AppRoutes.commerceDetail, extra: c),
+                      onTap: () => context.push(AppRoutes.commerceDetail, extra: c),
                     );
                   }).toList(),
                 );
@@ -1268,43 +1249,26 @@ class _ClientDashboardState extends ConsumerState<_ClientDashboard> {
     );
   }
 
-  Widget _buildDevTools(BuildContext context) {
-    return PopupMenuButton<String>(
-      icon: const Icon(Icons.tune_rounded),
-      tooltip: 'Herramientas (Dev)',
-      onSelected: (value) async {
-        if (value == 'create_dev_commerce') {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Creando comercio mock...'), duration: Duration(seconds: 1)),
-          );
-          try {
-            await DataSeeder.seedMyCommerce(widget.userId);
-            // Invalidate EVERYTHING to trigger a full refresh/redirect
-            ref.invalidate(authProvider);
-            ref.invalidate(currentCommerceProvider);
-            ref.invalidate(commercesByOwnerProvider);
-            ref.invalidate(commerceProgramsProvider);
-
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('✅ Comercio mock creado. Refrescando...')),
-              );
-            }
-          } catch (e) {
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('❌ Error al crear: $e')),
-              );
-            }
-          }
-        }
-      },
-      itemBuilder: (context) => [
-        const PopupMenuItem(
-          value: 'create_dev_commerce',
-          child: Text('Crear Mi Local (Mock)'),
-        ),
-      ],
+  Widget _buildNoSearchResults(BuildContext context, ColorScheme colorScheme, TextTheme textTheme) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Column(
+        children: [
+          Icon(
+            Icons.search_off_rounded,
+            size: 56,
+            color: colorScheme.outlineVariant,
+          ),
+          const Gap(12),
+          Text(
+            'Sin resultados para "$_searchQuery"',
+            style: textTheme.bodyMedium?.copyWith(
+              color: colorScheme.outline,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1468,7 +1432,6 @@ class _QuickActionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),

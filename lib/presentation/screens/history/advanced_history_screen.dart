@@ -8,6 +8,7 @@ import 'package:fidelidapp/domain/entities/loyalty_transaction.dart';
 import 'package:fidelidapp/domain/entities/transaction_type.dart';
 import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/transaction/transaction_notifier.dart';
+import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
@@ -80,7 +81,15 @@ class _AdvancedHistoryScreenState extends ConsumerState<AdvancedHistoryScreen> {
               // ── Grouped List ──────────────────────────────────────────────
               Expanded(
                 child: filtered.isEmpty
-                    ? _EmptyState(hasFilters: _hasActiveFilters)
+                    ? AppEmptyState(
+                        title: _hasActiveFilters
+                            ? 'Sin resultados'
+                            : 'Sin transacciones aún',
+                        message: _hasActiveFilters
+                            ? 'No encontramos movimientos con estos filtros.'
+                            : 'Acumula sellos y canjea recompensas para ver tu historial aquí.',
+                        icon: Icons.receipt_long_rounded,
+                      )
                     : _GroupedList(
                         txs: filtered,
                         commerceMap: commerceMap,
@@ -663,45 +672,7 @@ class _TxTile extends StatelessWidget {
   }
 }
 
-// ── Empty state ───────────────────────────────────────────────────────────────
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.hasFilters});
-  final bool hasFilters;
 
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.receipt_long_rounded,
-            size: 60,
-            color: colorScheme.outlineVariant,
-          ),
-          const Gap(16),
-          Text(
-            hasFilters
-                ? 'Sin resultados con estos filtros'
-                : 'Sin transacciones aún',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(color: colorScheme.outline),
-          ),
-          const Gap(6),
-          Text(
-            'Acumula sellos y canjea recompensas\npara ver tu historial aquí.',
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: colorScheme.outlineVariant),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 // ── Date Range Enum ───────────────────────────────────────────────────────────
 enum _DateRange {

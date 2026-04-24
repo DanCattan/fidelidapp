@@ -54,10 +54,10 @@ service cloud.firestore {
         && request.resource.data.role in ['commerce', 'client'];
 
       // Update: own profile, but role and createdAt are immutable.
-      allow update: if isOwner(userId);
-        // && doesNotChange('role') // TEMP: Allowed for dev testing
-        // && doesNotChange('createdAt') // TEMP: Disabled for dev seeding
-        // && doesNotChange('id'); // TEMP: Disabled for dev seeding
+      allow update: if isOwner(userId)
+        && doesNotChange('role')
+        && doesNotChange('createdAt')
+        && doesNotChange('id');
 
 
       // Delete: disallowed — accounts are soft-deleted via Cloud Functions.
@@ -71,19 +71,29 @@ service cloud.firestore {
       // Read: any authenticated user (clients need to resolve commerce names).
       allow read: if isAuthenticated();
 
-      // Create: commerce role, owner UID must match. (Mock seeding allowed explicitly)
-      // Create: commerce role, owner UID must match. (Mock seeding allowed explicitly)
-      // Create: commerce role, owner UID must match. (Mock seeding allowed explicitly)
-      allow create: if (('is_mock' in request.resource.data && request.resource.data.is_mock == true)) || (hasCommerceRole() && request.resource.data.owner_id == request.auth.uid);
+      // Create: Owner UID must match. We deliberately avoid hasCommerceRole() here
+      // because during batch sign-up, the user document doesn't exist yet for evaluating get().
+      allow create: if isAuthenticated() && request.resource.data.owner_id == request.auth.uid;
 
       // Update: commerce owner, but subscription fields are server-managed.
-      allow update: if (hasCommerceRole()
+      allow update: if hasCommerceRole()
         && resource.data.owner_id == request.auth.uid
         && doesNotChange('subscription_status')
         && doesNotChange('subscription_expiry')
-        && doesNotChange('owner_id')) || ('is_mock' in request.resource.data && request.resource.data.is_mock == true);
+        && doesNotChange('owner_id');
 
       allow delete: if false;
+
+      // ── /commerces/{commerceId}/notifications/{notificationId} ────────────
+      // Commerce notifications. Written ONLY by Cloud Functions.
+      match /notifications/{notificationId} {
+        allow read: if isOwner(commerceId);
+        allow update: if isOwner(commerceId) 
+                      && request.resource.data.diff(resource.data).affectedKeys() == ['is_read'].toSet()
+                      && request.resource.data.is_read == true;
+        allow delete: if isOwner(commerceId);
+        allow create: if false;
+      }
     }
 
     // ── /clients/{clientId} ────────────────────────────────────────────────
@@ -97,7 +107,7 @@ service cloud.firestore {
         && request.resource.data.user_id == request.auth.uid;
 
       // Update: own profile, but total_points and tier are Cloud Function-managed.
-      allow update: if isOwner(clientId)
+      allow update: if (isOwner(clientId) || (isAuthenticated() && resource.data.user_id == request.auth.uid))
         && doesNotChange('total_points')
         && doesNotChange('tier')
         && doesNotChange('user_id');
@@ -109,6 +119,17 @@ service cloud.firestore {
       match /gifts/{giftId} {
         allow read: if isOwner(clientId) || (isAuthenticated() && resource.data.user_id == request.auth.uid);
         allow write: if false;
+      }
+
+      // ── /clients/{clientId}/notifications/{notificationId} ──────────────
+      // Client notifications. Written ONLY by Cloud Functions.
+      match /notifications/{notificationId} {
+        allow read: if isOwner(clientId) || (isAuthenticated() && resource.data.user_id == request.auth.uid);
+        allow update: if (isOwner(clientId) || (isAuthenticated() && resource.data.user_id == request.auth.uid))
+                      && request.resource.data.diff(resource.data).affectedKeys() == ['is_read'].toSet()
+                      && request.resource.data.is_read == true;
+        allow delete: if isOwner(clientId) || (isAuthenticated() && resource.data.user_id == request.auth.uid);
+        allow create: if false;
       }
     }
 
@@ -129,17 +150,16 @@ service cloud.firestore {
       // Read access for nested rewards subcollection
       match /rewards/{rewardId} {
         allow read: if isAuthenticated();
-        allow write: if ('is_mock' in request.resource.data && request.resource.data.is_mock == true) || hasCommerceRole();
+        allow write: if hasCommerceRole();
       }
 
       // Write: only the owning commerce, and only when subscription is active.
-      // The subscription guard is enforced at the app layer; Firestore provides
-      // a secondary check here.
-      allow create: if ('is_mock' in request.resource.data && request.resource.data.is_mock == true) || (hasCommerceRole() && request.resource.data.commerce_id != null);
+      // The subscription guard is enforced at the app layer.
+      allow create: if isAuthenticated() && request.resource.data.commerce_id == request.auth.uid;
 
-      allow update: if (hasCommerceRole()
+      allow update: if hasCommerceRole()
         && resource.data.commerce_id != null
-        && doesNotChange('commerce_id')) || ('is_mock' in request.resource.data && request.resource.data.is_mock == true);
+        && doesNotChange('commerce_id');
 
       allow delete: if false; // Soft-delete via is_active = false.
     }
@@ -149,11 +169,11 @@ service cloud.firestore {
     // Transactions are APPEND-ONLY and written EXCLUSIVELY by Cloud Functions.
     // The client has zero write access. This prevents point manipulation.
     match /transactions/{txId} {
-      // Read: anyone (TEMP: Relaxed for development history dashboards)
-      allow read: if isAuthenticated();
+      // Read: restricted to the involved client or commerce
+      allow read: if isAuthenticated() && (request.auth.uid == resource.data.client_id || request.auth.uid == resource.data.commerce_id);
 
-      // Writes: Only create allowed for mock data in DEV.
-      allow create: if ('is_mock' in request.resource.data && request.resource.data.is_mock == true);
+      // Writes: Transactions are APPEND-ONLY and written EXCLUSIVELY by Cloud Functions.
+      allow create: if false;
       allow update, delete: if false; // STRICT DENY: Immutable ledger.
     }
 

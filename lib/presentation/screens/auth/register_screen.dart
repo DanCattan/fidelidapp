@@ -25,7 +25,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  UserRole _selectedRole = UserRole.client;
+  final UserRole _selectedRole = UserRole.client;
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
@@ -81,37 +81,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('¿Cómo te registras?', style: textTheme.titleLarge),
-                const Gap(4),
-                Text(
-                  'Selecciona tu tipo de cuenta.',
-                  style: textTheme.bodyMedium,
-                ),
-                const Gap(20),
-
-                // ── Role Selector ──────────────────────────────────────────
-                Row(
-                  children: [
-                    _RoleTile(
-                      icon: Icons.store_rounded,
-                      label: 'Comercio',
-                      subtitle: 'Crea programas de fidelidad',
-                      selected: _selectedRole == UserRole.commerce,
-                      onTap: () =>
-                          setState(() => _selectedRole = UserRole.commerce),
-                    ),
-                    const Gap(12),
-                    _RoleTile(
-                      icon: Icons.person_rounded,
-                      label: 'Cliente',
-                      subtitle: 'Acumula y canjea puntos',
-                      selected: _selectedRole == UserRole.client,
-                      onTap: () =>
-                          setState(() => _selectedRole = UserRole.client),
-                    ),
-                  ],
-                ),
-                const Gap(28),
+                // El rol se asigna automáticamente como Cliente.
 
                 // ── Name ───────────────────────────────────────────────────
                 TextFormField(
@@ -320,69 +290,4 @@ class _SocialButton extends StatelessWidget {
   }
 }
 
-// ── Role Selection Tile ────────────────────────────────────────────────────
-class _RoleTile extends StatelessWidget {
-  const _RoleTile({
-    required this.icon,
-    required this.label,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
 
-  final IconData icon;
-  final String label;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant,
-              width: selected ? 2 : 1,
-            ),
-            color: selected
-                ? colorScheme.primaryContainer
-                : colorScheme.surfaceContainerLow,
-          ),
-          child: Column(
-            children: [
-              Icon(
-                icon,
-                size: 36,
-                color: selected
-                    ? colorScheme.primary
-                    : colorScheme.onSurfaceVariant,
-              ),
-              const Gap(8),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: selected ? colorScheme.primary : colorScheme.onSurface,
-                ),
-              ),
-              const Gap(4),
-              Text(
-                subtitle,
-                style: Theme.of(context).textTheme.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}

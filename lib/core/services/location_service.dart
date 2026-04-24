@@ -159,7 +159,7 @@ class UserLocationNotifier extends _$UserLocationNotifier {
   /// Restores the automatic geolocalized position.
   Future<void> restoreAutomatic() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _fetchRealLocationInternal());
+    state = await AsyncValue.guard(_fetchRealLocationInternal);
   }
 }
 

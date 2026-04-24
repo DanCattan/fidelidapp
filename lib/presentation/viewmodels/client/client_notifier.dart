@@ -32,7 +32,7 @@ Stream<Client?> currentClient(Ref ref) {
         displayName: 'Cliente Demo',
         email: 'cliente@demo.com',
         totalPoints: 120, // Enough points to test features
-        tier: ClientTier.oro,
+        tier: ClientTier.gold,
         joinedAt: DateTime.now().subtract(const Duration(days: 30)),
       ),
     );

@@ -13,7 +13,7 @@ import 'package:fidelidapp/data/models/gamification_settings_dto.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/gamification_settings.dart';
 import 'package:fidelidapp/domain/entities/subscription_status.dart';
-import 'package:fidelidapp/domain/entities/subscription_tier.dart';
+import 'package:fidelidapp/domain/entities/subscription_tier.dart' as sub;
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -37,13 +37,19 @@ Stream<List<Commerce>> commercesByOwner(Ref ref) {
       .collection('commerces')
       .where('owner_id', isEqualTo: user.id)
       .snapshots()
-      .timeout(const Duration(seconds: 15))
       .map(
         (snap) => snap.docs
             .map((doc) => CommerceDto.fromJson({...doc.data(), 'id': doc.id}))
             .map((dto) => dto.toEntity())
             .toList(),
       )
+      .distinct((prev, next) {
+        if (prev.length != next.length) return false;
+        for (int i = 0; i < prev.length; i++) {
+          if (prev[i] != next[i]) return false;
+        }
+        return true;
+      })
       .handleError((error) {
         AppLogger.e(
           'CommerceNotifier',
@@ -65,7 +71,6 @@ Stream<List<Commerce>> activeCommerces(Ref ref) {
   return firestore
       .collection('commerces')
       .snapshots()
-      .timeout(const Duration(seconds: 15))
       .map(
         (snap) => snap.docs.map((doc) {
           final data = doc.data();
@@ -116,7 +121,7 @@ Commerce? currentCommerce(Ref ref) {
       name: 'Restaurante Demo',
       category: 'Restaurante',
       subscriptionStatus: SubscriptionStatus.active,
-      subscriptionTier: SubscriptionTier.pro,
+      subscriptionTier: sub.SubscriptionTier.pro,
       subscriptionExpiry: DateTime.now().add(const Duration(days: 30)),
       createdAt: DateTime.now(),
     );
@@ -152,6 +157,7 @@ class CommerceNotifier extends _$CommerceNotifier {
     String? websiteUrl,
     double? latitude,
     double? longitude,
+    sub.SubscriptionTier subscriptionTier = sub.SubscriptionTier.lite,
   }) async {
     final user = ref.read(authProvider).asData?.value;
     if (user == null) return 'No hay sesión activa.';
@@ -171,11 +177,11 @@ class CommerceNotifier extends _$CommerceNotifier {
         ownerId: user.id,
         name: trimmedName,
         category: trimmedCategory,
-        subscriptionStatus: SubscriptionStatus.trial.value,
-        subscriptionTier: SubscriptionTier.trial.value,
+        subscriptionStatus: SubscriptionStatus.active.value,
+        subscriptionTier: subscriptionTier.value,
         subscriptionExpiry: DateTime.now()
             .toUtc()
-            .add(const Duration(days: 14))
+            .add(const Duration(days: 3650)) // 10 years for testing
             .toIso8601String(),
         createdAt: DateTime.now().toUtc().toIso8601String(),
         description: description?.trim(),
@@ -240,6 +246,7 @@ class CommerceNotifier extends _$CommerceNotifier {
     bool? acceptsDonations,
     bool? hasPointsSystem,
     int? cooldownMinutes,
+    sub.SubscriptionTier? subscriptionTier,
   }) async {
     final user = ref.read(authProvider).asData?.value;
     if (user == null) return 'No hay sesión activa.';
@@ -271,9 +278,11 @@ class CommerceNotifier extends _$CommerceNotifier {
       addIfNotNull('website_url', websiteUrl);
       addIfNotNull('latitude', latitude);
       addIfNotNull('longitude', longitude);
-      if (acceptsDonations != null) updates['accepts_donations'] = acceptsDonations;
       if (hasPointsSystem != null) updates['has_points_system'] = hasPointsSystem;
       if (cooldownMinutes != null) updates['cooldown_minutes'] = cooldownMinutes;
+      if (subscriptionTier != null) {
+        updates['subscription_tier'] = subscriptionTier.value;
+      }
 
       if (updates.isEmpty) {
         state = const AsyncData(null);

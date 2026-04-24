@@ -1,76 +1,56 @@
-[debug] [2026-04-15T13:56:26.589Z] ----------------------------------------------------------------------
-[debug] [2026-04-15T13:56:26.593Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\danca\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js emulators:start
-[debug] [2026-04-15T13:56:26.593Z] CLI Version:   15.11.0
-[debug] [2026-04-15T13:56:26.593Z] Platform:      win32
-[debug] [2026-04-15T13:56:26.593Z] Node Version:  v24.13.1
-[debug] [2026-04-15T13:56:26.594Z] Time:          Wed Apr 15 2026 09:56:26 GMT-0400 (hora estándar de Chile)
-[debug] [2026-04-15T13:56:26.594Z] ----------------------------------------------------------------------
+[debug] [2026-04-24T12:55:57.622Z] ----------------------------------------------------------------------
+[debug] [2026-04-24T12:55:57.624Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\danca\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js deploy --only functions
+[debug] [2026-04-24T12:55:57.625Z] CLI Version:   15.11.0
+[debug] [2026-04-24T12:55:57.625Z] Platform:      win32
+[debug] [2026-04-24T12:55:57.625Z] Node Version:  v24.13.1
+[debug] [2026-04-24T12:55:57.625Z] Time:          Fri Apr 24 2026 08:55:57 GMT-0400 (hora estándar de Chile)
+[debug] [2026-04-24T12:55:57.625Z] ----------------------------------------------------------------------
 [debug] 
-[debug] [2026-04-15T13:56:29.769Z] Object "" in "firebase.json" has unknown property: {"additionalProperty":"flutter"}
-[debug] [2026-04-15T13:56:29.776Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
-[debug] [2026-04-15T13:56:29.777Z] > authorizing via signed-in user (dan.cattang@gmail.com)
-[debug] [2026-04-15T13:56:30.472Z] java version "21.0.9" 2025-10-21 LTS
-
-[debug] [2026-04-15T13:56:30.473Z] Java(TM) SE Runtime Environment (build 21.0.9+7-LTS-338)
-Java HotSpot(TM) 64-Bit Server VM (build 21.0.9+7-LTS-338, mixed mode, sharing)
-
-[debug] [2026-04-15T13:56:30.549Z] Parsed Java major version: 21
-[info] i  emulators: Starting emulators: auth, functions, firestore, hosting, extensions {"metadata":{"emulator":{"name":"hub"},"message":"Starting emulators: auth, functions, firestore, hosting, extensions"}}
-[debug] [2026-04-15T13:56:30.553Z] Checked if tokens are valid: false, expires at: 1776187124161
-[debug] [2026-04-15T13:56:30.553Z] Checked if tokens are valid: false, expires at: 1776187124161
-[debug] [2026-04-15T13:56:30.553Z] > refreshing access token with scopes: []
-[debug] [2026-04-15T13:56:30.557Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
-[debug] [2026-04-15T13:56:30.557Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
-[debug] [2026-04-15T13:56:30.794Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
-[debug] [2026-04-15T13:56:30.794Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
-[debug] [2026-04-15T13:56:30.806Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth [none]
-[debug] [2026-04-15T13:56:32.093Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth 200
-[debug] [2026-04-15T13:56:32.093Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth {"projectNumber":"210716371950","projectId":"fidelidapp-kgalth","lifecycleState":"ACTIVE","name":"FidelidAPP","labels":{"firebase":"enabled"},"createTime":"2025-06-09T16:39:55.272890Z"}
-[debug] [2026-04-15T13:56:32.112Z] [logging] Logging Emulator only supports listening on one address (127.0.0.1). Not listening on ::1
-[debug] [2026-04-15T13:56:32.112Z] [hosting] Hosting Emulator only supports listening on one address (127.0.0.1). Not listening on ::1
-[debug] [2026-04-15T13:56:32.112Z] assigned listening specs for emulators {"user":{"ui":[{"address":"0.0.0.0","family":"IPv4","port":4000}],"auth":[{"address":"0.0.0.0","family":"IPv4","port":9099}],"firestore":[{"address":"0.0.0.0","family":"IPv4","port":8080}],"firestore.websocket":[{"address":"0.0.0.0","family":"IPv4","port":9150}],"hub":[{"address":"127.0.0.1","family":"IPv4","port":4400},{"address":"::1","family":"IPv6","port":4400}],"logging":[{"address":"127.0.0.1","family":"IPv4","port":4500}],"hosting":[{"address":"127.0.0.1","family":"IPv4","port":5000}]},"metadata":{"message":"assigned listening specs for emulators"}}
-[debug] [2026-04-15T13:56:32.118Z] Found emulator hub locator: {"version":"15.11.0","origins":["http://127.0.0.1:4400","http://[::1]:4400"],"pid":20936}
-[debug] [2026-04-15T13:56:32.119Z] Write emulator hub locator at C:\Users\danca\AppData\Local\Temp\hub-fidelidapp-kgalth.json
-[debug] [2026-04-15T13:56:32.127Z] [Extensions] Started Extensions emulator, this is a noop.
-[debug] [2026-04-15T13:56:32.133Z] [eventarc] Eventarc Emulator only supports listening on one address (127.0.0.1). Not listening on ::1
-[debug] [2026-04-15T13:56:32.134Z] [tasks] Cloud Tasks Emulator only supports listening on one address (127.0.0.1). Not listening on ::1
-[debug] [2026-04-15T13:56:32.134Z] late-assigned ports for functions and eventarc emulators {"user":{"ui":[{"address":"0.0.0.0","family":"IPv4","port":4000}],"auth":[{"address":"0.0.0.0","family":"IPv4","port":9099}],"firestore":[{"address":"0.0.0.0","family":"IPv4","port":8080}],"firestore.websocket":[{"address":"0.0.0.0","family":"IPv4","port":9150}],"hub":[{"address":"127.0.0.1","family":"IPv4","port":4400},{"address":"::1","family":"IPv6","port":4400}],"logging":[{"address":"127.0.0.1","family":"IPv4","port":4500}],"hosting":[{"address":"127.0.0.1","family":"IPv4","port":5000}],"functions":[{"address":"0.0.0.0","family":"IPv4","port":5001}],"eventarc":[{"address":"127.0.0.1","family":"IPv4","port":9299}],"tasks":[{"address":"127.0.0.1","family":"IPv4","port":9499}]},"metadata":{"message":"late-assigned ports for functions and eventarc emulators"}}
-[warn] !  functions: The following emulators are not running, calls to these services from the Functions emulator will affect production: apphosting, database, pubsub, storage, dataconnect {"metadata":{"emulator":{"name":"functions"},"message":"The following emulators are not running, calls to these services from the Functions emulator will affect production: \u001b[1mapphosting, database, pubsub, storage, dataconnect\u001b[22m"}}
-[debug] [2026-04-15T13:56:32.171Z] defaultcredentials: writing to file C:\Users\danca\AppData\Roaming\firebase\dan_cattang_gmail.com_application_default_credentials.json
-[debug] [2026-04-15T13:56:32.174Z] Setting GAC to C:\Users\danca\AppData\Roaming\firebase\dan_cattang_gmail.com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\danca\\AppData\\Roaming\\firebase\\dan_cattang_gmail.com_application_default_credentials.json"}}
-[debug] [2026-04-15T13:56:32.175Z] Checked if tokens are valid: true, expires at: 1776264989794
-[debug] [2026-04-15T13:56:32.175Z] Checked if tokens are valid: true, expires at: 1776264989794
-[debug] [2026-04-15T13:56:32.175Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth/adminSdkConfig [none]
-[debug] [2026-04-15T13:56:32.751Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth/adminSdkConfig 200
-[debug] [2026-04-15T13:56:32.751Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth/adminSdkConfig {"projectId":"fidelidapp-kgalth","storageBucket":"fidelidapp-kgalth.firebasestorage.app"}
-[debug] [2026-04-15T13:56:32.773Z] Ignoring unsupported arg: auto_download {"metadata":{"emulator":{"name":"firestore"},"message":"Ignoring unsupported arg: auto_download"}}
-[debug] [2026-04-15T13:56:32.774Z] Ignoring unsupported arg: single_project_mode_error {"metadata":{"emulator":{"name":"firestore"},"message":"Ignoring unsupported arg: single_project_mode_error"}}
-[debug] [2026-04-15T13:56:32.774Z] Starting Firestore Emulator with command {"binary":"java","args":["-Dgoogle.cloud_firestore.debug_log_level=FINE","-Duser.language=en","-jar","C:\\Users\\danca\\.cache\\firebase\\emulators\\cloud-firestore-emulator-v1.20.4.jar","--host","0.0.0.0","--port",8080,"--websocket_port",9150,"--project_id","fidelidapp-kgalth","--rules","C:\\Users\\danca\\fidelidapp\\firestore.rules","--single_project_mode",true,"--functions_emulator","127.0.0.1:5001"],"optionalArgs":["port","webchannel_port","host","rules","websocket_port","functions_emulator","seed_from_export","project_id","single_project_mode"],"joinArgs":false,"shell":false,"port":8080} {"metadata":{"emulator":{"name":"firestore"},"message":"Starting Firestore Emulator with command {\"binary\":\"java\",\"args\":[\"-Dgoogle.cloud_firestore.debug_log_level=FINE\",\"-Duser.language=en\",\"-jar\",\"C:\\\\Users\\\\danca\\\\.cache\\\\firebase\\\\emulators\\\\cloud-firestore-emulator-v1.20.4.jar\",\"--host\",\"0.0.0.0\",\"--port\",8080,\"--websocket_port\",9150,\"--project_id\",\"fidelidapp-kgalth\",\"--rules\",\"C:\\\\Users\\\\danca\\\\fidelidapp\\\\firestore.rules\",\"--single_project_mode\",true,\"--functions_emulator\",\"127.0.0.1:5001\"],\"optionalArgs\":[\"port\",\"webchannel_port\",\"host\",\"rules\",\"websocket_port\",\"functions_emulator\",\"seed_from_export\",\"project_id\",\"single_project_mode\"],\"joinArgs\":false,\"shell\":false,\"port\":8080}"}}
-[info] i  firestore: Firestore Emulator logging to firestore-debug.log {"metadata":{"emulator":{"name":"firestore"},"message":"Firestore Emulator logging to \u001b[1mfirestore-debug.log\u001b[22m"}}
-[info] +  firestore: Firestore Emulator UI websocket is running on 9150. {"metadata":{"emulator":{"name":"firestore"},"message":"Firestore Emulator UI websocket is running on 9150."}}
-[debug] [2026-04-15T13:56:45.153Z] Checked if tokens are valid: true, expires at: 1776264989794
-[debug] [2026-04-15T13:56:45.154Z] Checked if tokens are valid: true, expires at: 1776264989794
-[debug] [2026-04-15T13:56:45.154Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fidelidapp-kgalth/sites 
-[debug] [2026-04-15T13:56:46.673Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/fidelidapp-kgalth/sites 200
-[debug] [2026-04-15T13:56:46.674Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/fidelidapp-kgalth/sites {"sites":[{"name":"projects/fidelidapp-kgalth/sites/fidelidapp-kgalth","defaultUrl":"https://fidelidapp-kgalth.web.app","type":"DEFAULT_SITE"}]}
-[debug] [2026-04-15T13:56:46.674Z] Checked if tokens are valid: true, expires at: 1776264989794
-[debug] [2026-04-15T13:56:46.674Z] Checked if tokens are valid: true, expires at: 1776264989794
-[debug] [2026-04-15T13:56:46.674Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth/webApps/-/config [none]
-[debug] [2026-04-15T13:56:47.648Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth/webApps/-/config 200
-[debug] [2026-04-15T13:56:47.649Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth/webApps/-/config {"projectId":"fidelidapp-kgalth","appId":"1:210716371950:web:bdb253ce38d9cef309bcff","storageBucket":"fidelidapp-kgalth.firebasestorage.app","apiKey":"AIzaSyC-1sZft8xSrBRd1XK9gzn0Sh0mkd2ijuk","authDomain":"fidelidapp-kgalth.firebaseapp.com","messagingSenderId":"210716371950","projectNumber":"210716371950","version":"2"}
-[debug] [2026-04-15T13:56:47.658Z] Checked if tokens are valid: true, expires at: 1776264989794
-[debug] [2026-04-15T13:56:47.658Z] Checked if tokens are valid: true, expires at: 1776264989794
-[debug] [2026-04-15T13:56:47.659Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth [none]
-[debug] [2026-04-15T13:56:47.996Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth 200
-[debug] [2026-04-15T13:56:47.996Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth {"projectId":"fidelidapp-kgalth","projectNumber":"210716371950","displayName":"FidelidAPP","name":"projects/fidelidapp-kgalth","resources":{"hostingSite":"fidelidapp-kgalth"},"state":"ACTIVE","etag":"1_0d8dd985-c41b-4794-bd39-fb86040e4acf"}
-[info] i  hosting[fidelidapp-kgalth]: Serving hosting files from: build/web {"metadata":{"emulator":{"name":"hosting"},"message":"Serving hosting files from: \u001b[1mbuild/web\u001b[22m"}}
-[info] +  hosting[fidelidapp-kgalth]: Local server: http://127.0.0.1:5000 {"metadata":{"emulator":{"name":"hosting"},"message":"Local server: \u001b[4m\u001b[1mhttp://127.0.0.1:5000\u001b[22m\u001b[24m"}}
-[debug] [2026-04-15T13:56:48.031Z] [Extensions] Connecting Extensions emulator, this is a noop.
-[info] i  functions: Watching "C:\Users\danca\fidelidapp\functions" for Cloud Functions... {"metadata":{"emulator":{"name":"functions"},"message":"Watching \"C:\\Users\\danca\\fidelidapp\\functions\" for Cloud Functions..."}}
-[debug] [2026-04-15T13:56:48.036Z] Validating nodejs source
+[debug] [2026-04-24T12:55:59.968Z] Object "" in "firebase.json" has unknown property: {"additionalProperty":"flutter"}
+[debug] [2026-04-24T12:55:59.974Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-04-24T12:55:59.974Z] > authorizing via signed-in user (dan.cattang@gmail.com)
+[debug] [2026-04-24T12:55:59.974Z] [iam] checking project fidelidapp-kgalth for permissions ["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","firebase.projects.get"]
+[debug] [2026-04-24T12:55:59.976Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:55:59.976Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:55:59.977Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth:testIamPermissions [none]
+[debug] [2026-04-24T12:55:59.977Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth:testIamPermissions  x-goog-user-project=fidelidapp-kgalth
+[debug] [2026-04-24T12:55:59.977Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth:testIamPermissions {"permissions":["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","firebase.projects.get"]}
+[debug] [2026-04-24T12:56:01.363Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth:testIamPermissions 200
+[debug] [2026-04-24T12:56:01.363Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth:testIamPermissions {"permissions":["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","firebase.projects.get"]}
+[debug] [2026-04-24T12:56:01.363Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:56:01.363Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:56:01.364Z] >>> [apiv2][query] POST https://iam.googleapis.com/v1/projects/fidelidapp-kgalth/serviceAccounts/fidelidapp-kgalth@appspot.gserviceaccount.com:testIamPermissions [none]
+[debug] [2026-04-24T12:56:01.364Z] >>> [apiv2][body] POST https://iam.googleapis.com/v1/projects/fidelidapp-kgalth/serviceAccounts/fidelidapp-kgalth@appspot.gserviceaccount.com:testIamPermissions {"permissions":["iam.serviceAccounts.actAs"]}
+[debug] [2026-04-24T12:56:02.615Z] <<< [apiv2][status] POST https://iam.googleapis.com/v1/projects/fidelidapp-kgalth/serviceAccounts/fidelidapp-kgalth@appspot.gserviceaccount.com:testIamPermissions 200
+[debug] [2026-04-24T12:56:02.615Z] <<< [apiv2][body] POST https://iam.googleapis.com/v1/projects/fidelidapp-kgalth/serviceAccounts/fidelidapp-kgalth@appspot.gserviceaccount.com:testIamPermissions {"permissions":["iam.serviceAccounts.actAs"]}
+[info] 
+[info] === Deploying to 'fidelidapp-kgalth'...
+[info] 
+[info] i  deploying functions 
+[debug] [2026-04-24T12:56:02.620Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:56:02.620Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:56:02.620Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth [none]
+[debug] [2026-04-24T12:56:02.933Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth 200
+[debug] [2026-04-24T12:56:02.933Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fidelidapp-kgalth {"projectNumber":"210716371950","projectId":"fidelidapp-kgalth","lifecycleState":"ACTIVE","name":"FidelidAPP","labels":{"firebase":"enabled"},"createTime":"2025-06-09T16:39:55.272890Z"}
+[info] i  functions: preparing codebase default for deployment 
+[info] i  functions: ensuring required API cloudfunctions.googleapis.com is enabled... 
+[info] i  functions: ensuring required API cloudbuild.googleapis.com is enabled... 
+[info] i  artifactregistry: ensuring required API artifactregistry.googleapis.com is enabled... 
+[debug] [2026-04-24T12:56:02.936Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:56:02.936Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:56:02.936Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth/adminSdkConfig [none]
+[debug] [2026-04-24T12:56:03.455Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth/adminSdkConfig 200
+[debug] [2026-04-24T12:56:03.455Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fidelidapp-kgalth/adminSdkConfig {"projectId":"fidelidapp-kgalth","storageBucket":"fidelidapp-kgalth.firebasestorage.app"}
+[debug] [2026-04-24T12:56:03.456Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:56:03.456Z] Checked if tokens are valid: true, expires at: 1777038912110
+[debug] [2026-04-24T12:56:03.456Z] >>> [apiv2][query] GET https://runtimeconfig.googleapis.com/v1beta1/projects/fidelidapp-kgalth/configs [none]
+[debug] [2026-04-24T12:56:03.890Z] <<< [apiv2][status] GET https://runtimeconfig.googleapis.com/v1beta1/projects/fidelidapp-kgalth/configs 200
+[debug] [2026-04-24T12:56:03.890Z] <<< [apiv2][body] GET https://runtimeconfig.googleapis.com/v1beta1/projects/fidelidapp-kgalth/configs {}
+[debug] [2026-04-24T12:56:03.940Z] Validating nodejs source
+[warn] !  functions: Runtime Node.js 20 will be deprecated on 2026-04-30 and will be decommissioned on 2026-10-30, after which you will not be able to deploy without upgrading. Consider upgrading now to avoid disruption. See https://cloud.google.com/functions/docs/runtime-support for full details on the lifecycle policy 
 [warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
 [warn] !  functions: Please note that there will be breaking changes when you upgrade. 
-[debug] [2026-04-15T13:56:50.136Z] > [functions] package.json contents: {
+[debug] [2026-04-24T12:56:05.943Z] > [functions] package.json contents: {
   "name": "functions",
   "scripts": {
     "build": "tsc",
@@ -98,49 +78,10 @@ Java HotSpot(TM) 64-Bit Server VM (build 21.0.9+7-LTS-338, mixed mode, sharing)
   },
   "private": true
 }
-[debug] [2026-04-15T13:56:50.136Z] Building nodejs source
-[debug] [2026-04-15T13:56:50.137Z] Failed to find version of module node: reached end of search path C:\Users\danca\fidelidapp\functions\node_modules
-[warn] !  functions: Your requested "node" version "20" doesn't match your global version "24". Using node@24 from host. 
-[debug] [2026-04-15T13:56:50.139Z] Could not find functions.yaml. Must use http discovery
-[debug] [2026-04-15T13:56:50.149Z] Found firebase-functions binary at 'C:\Users\danca\fidelidapp\functions\node_modules\.bin\firebase-functions'
-[info] Serving at port 8302
+[debug] [2026-04-24T12:56:05.943Z] Building nodejs source
+[info] i  functions: Loading and analyzing source code for codebase default to determine what to deploy 
+[debug] [2026-04-24T12:56:05.945Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-04-24T12:56:05.957Z] Found firebase-functions binary at 'C:\Users\danca\fidelidapp\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8927
 
-[debug] [2026-04-15T13:56:51.440Z] Got response from /__/functions.yaml {"endpoints":{"generateQrToken":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"generateQrToken"},"processTransaction":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"processTransaction"},"validateSubscription":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"validateSubscription"},"onSubscriptionExpired":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"scheduleTrigger":{"schedule":"every 60 minutes","retryConfig":{"retryCount":null,"maxDoublings":null,"maxRetrySeconds":null,"minBackoffSeconds":null,"maxBackoffSeconds":null},"timeZone":null},"entryPoint":"onSubscriptionExpired"}},"specVersion":"v1alpha1","requiredAPIs":[{"api":"cloudscheduler.googleapis.com","reason":"Needed for scheduled functions."}],"extensions":{}}
-[debug] [2026-04-15T13:56:55.486Z] defaultcredentials: writing to file C:\Users\danca\AppData\Roaming\firebase\dan_cattang_gmail.com_application_default_credentials.json
-[debug] [2026-04-15T13:56:55.488Z] Setting GAC to C:\Users\danca\AppData\Roaming\firebase\dan_cattang_gmail.com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\danca\\AppData\\Roaming\\firebase\\dan_cattang_gmail.com_application_default_credentials.json"}}
-[info] +  functions: Loaded functions definitions from source: generateQrToken, processTransaction, validateSubscription, onSubscriptionExpired. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateQrToken, processTransaction, validateSubscription, onSubscriptionExpired."}}
-[info] +  functions[us-central1-generateQrToken]: http function initialized (http://127.0.0.1:5001/fidelidapp-kgalth/us-central1/generateQrToken). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://127.0.0.1:5001/fidelidapp-kgalth/us-central1/generateQrToken)."}}
-[info] +  functions[us-central1-processTransaction]: http function initialized (http://127.0.0.1:5001/fidelidapp-kgalth/us-central1/processTransaction). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://127.0.0.1:5001/fidelidapp-kgalth/us-central1/processTransaction)."}}
-[info] +  functions[us-central1-validateSubscription]: http function initialized (http://127.0.0.1:5001/fidelidapp-kgalth/us-central1/validateSubscription). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://127.0.0.1:5001/fidelidapp-kgalth/us-central1/validateSubscription)."}}
-[info] i  functions[us-central1-onSubscriptionExpired]: function ignored because the pubsub emulator does not exist or is not running. {"metadata":{"emulator":{"name":"functions"},"message":"function ignored because the pubsub emulator does not exist or is not running."}}
-[debug] [2026-04-15T13:56:55.504Z] Could not find VSCode notification endpoint: FetchError: request to http://localhost:40001/vscode/notify failed, reason: . If you are not running the Firebase Data Connect VSCode extension, this is expected and not an issue.
-[info] 
-┌─────────────────────────────────────────────────────────────┐
-│ ✔  All emulators ready! It is now safe to connect your app. │
-│ i  View Emulator UI at http://127.0.0.1:4000/               │
-└─────────────────────────────────────────────────────────────┘
-
-┌────────────────┬────────────────┬──────────────────────────────────┐
-│ Emulator       │ Host:Port      │ View in Emulator UI              │
-├────────────────┼────────────────┼──────────────────────────────────┤
-│ Authentication │ 0.0.0.0:9099   │ http://127.0.0.1:4000/auth       │
-├────────────────┼────────────────┼──────────────────────────────────┤
-│ Functions      │ 0.0.0.0:5001   │ http://127.0.0.1:4000/functions  │
-├────────────────┼────────────────┼──────────────────────────────────┤
-│ Firestore      │ 0.0.0.0:8080   │ http://127.0.0.1:4000/firestore  │
-├────────────────┼────────────────┼──────────────────────────────────┤
-│ Hosting        │ 127.0.0.1:5000 │ n/a                              │
-├────────────────┼────────────────┼──────────────────────────────────┤
-│ Extensions     │ 0.0.0.0:5001   │ http://127.0.0.1:4000/extensions │
-└────────────────┴────────────────┴──────────────────────────────────┘
-  Emulator Hub host: 127.0.0.1 port: 4400
-  Other reserved ports: 4500, 9150
-┌─────────────────────────┬───────────────┬─────────────────────┐
-│ Extension Instance Name │ Extension Ref │ View in Emulator UI │
-└─────────────────────────┴───────────────┴─────────────────────┘
-Issues? Report them at https://github.com/firebase/firebase-tools/issues and attach the *-debug.log files.
- 
-[debug] [2026-04-15T14:03:40.370Z] >>> [apiv2][query] POST http://127.0.0.1:5001/functions/projects/fidelidapp-kgalth/trigger_multicast [none]
-[debug] [2026-04-15T14:03:40.373Z] >>> [apiv2][body] POST http://127.0.0.1:5001/functions/projects/fidelidapp-kgalth/trigger_multicast {"eventId":"69fe1ff9-1fa9-4803-8af6-86b734883e13","eventType":"providers/firebase.auth/eventTypes/user.create","resource":{"name":"projects/fidelidapp-kgalth","service":"firebaseauth.googleapis.com"},"params":{},"timestamp":"2026-04-15T14:03:40.366Z","data":{"uid":"LjSVrnH1vbsBKGeeZQf00lM3q5IH","email":"dan.cattang@gmail.com","emailVerified":false,"metadata":{"creationTime":"2026-04-15T14:03:40.358Z","lastSignInTime":"2026-04-15T14:03:40.358Z"},"customClaims":{},"providerData":[{"rawId":"dan.cattang@gmail.com","providerId":"password","email":"dan.cattang@gmail.com","federatedId":"dan.cattang@gmail.com"}]}}
-[debug] [2026-04-15T14:03:40.405Z] <<< [apiv2][status] POST http://127.0.0.1:5001/functions/projects/fidelidapp-kgalth/trigger_multicast 200
-[debug] [2026-04-15T14:03:40.406Z] <<< [apiv2][body] POST http://127.0.0.1:5001/functions/projects/fidelidapp-kgalth/trigger_multicast {"status":"multicast_acknowledged"}
+[debug] [2026-04-24T12:56:07.326Z] Got response from /__/functions.yaml {"endpoints":{"generateQrToken":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"generateQrToken"},"processTransaction":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"processTransaction"},"validateSubscription":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"validateSubscription"},"onSubscriptionExpired":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"scheduleTrigger":{"schedule":"every 60 minutes","retryConfig":{"retryCount":null,"maxDoublings":null,"maxRetrySeconds":null,"minBackoffSeconds":null,"maxBackoffSeconds":null},"timeZone":null},"entryPoint":"onSubscriptionExpired"}},"specVersion":"v1alpha1","requiredAPIs":[{"api":"cloudscheduler.googleapis.com","reason":"Needed for scheduled functions."}],"extensions":{}}

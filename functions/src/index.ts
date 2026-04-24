@@ -30,6 +30,8 @@ const db = admin.firestore();
 // ─────────────────────────────────────────────────────────────────────────────
 import * as crypto from "crypto";
 
+const QR_SECRET_KEY = process.env.QR_SECRET_KEY || "DEV_SECRET_KEY_123_DO_NOT_USE_IN_PROD!";
+
 export const generateQrToken = functions.https.onCall(
     async (request) => {
         if (!request.auth) {
@@ -45,24 +47,22 @@ export const generateQrToken = functions.https.onCall(
         
         console.log(`[generateQrToken] User ${clientId} requested token for: ${action || 'earn'}`);
 
-        const token = crypto.randomBytes(32).toString("hex");
-        const expiresAt = new Date(Date.now() + 300000); // 5 minutes
+        const expiresAt = Date.now() + 300000; // 5 minutes
 
-        try {
-            await db.collection("qr_tokens").doc(token).set({
-                client_id: clientId,
-                expires_at: expiresAt,
-                created_at: new Date(),
-                action: action || 'earn',
-                program_id: programId || null,
-                reward_id: rewardId || null,
-            });
-            
-            return { token, expiresAt: expiresAt.getTime() };
-        } catch (error) {
-            console.error("generateQrToken error:", error);
-            throw new functions.https.HttpsError("internal", String(error));
-        }
+        const payload = {
+            client_id: clientId,
+            expires_at: expiresAt,
+            action: action || 'earn',
+            program_id: programId || null,
+            reward_id: rewardId || null,
+        };
+
+        const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString("base64");
+        const signature = crypto.createHmac("sha256", QR_SECRET_KEY).update(payloadBase64).digest("base64");
+        
+        const token = `${payloadBase64}.${signature}`;
+
+        return { token, expiresAt };
     }
 );
 
@@ -139,25 +139,52 @@ export const processTransaction = functions.https.onCall(
             return { success: true, mock: true };
         }
 
-        const tokenRef = db.collection("qr_tokens").doc(actualToken);
+        // ── Validate and Parse QR Token ─────────────────────────────────────
+        const tokenParts = actualToken.split(".");
+        if (tokenParts.length !== 2) {
+            throw new functions.https.HttpsError("invalid-argument", "Formato de código QR inválido.");
+        }
+
+        const [payloadBase64, providedSignature] = tokenParts;
+
+        // Verify Signature
+        const expectedSignature = crypto.createHmac("sha256", QR_SECRET_KEY).update(payloadBase64).digest("base64");
+        if (expectedSignature !== providedSignature) {
+            console.log("!! processTransaction: Token signature mismatch.");
+            throw new functions.https.HttpsError("permission-denied", "El código QR es inválido o ha sido alterado.");
+        }
+
+        // Decode Payload
+        let tokenData: any;
+        try {
+            const payloadJson = Buffer.from(payloadBase64, "base64").toString("utf-8");
+            tokenData = JSON.parse(payloadJson);
+        } catch (e) {
+            throw new functions.https.HttpsError("invalid-argument", "El código QR contiene datos corruptos.");
+        }
+
+        const clientId = tokenData.client_id;
+        const expiresAtMs = tokenData.expires_at;
+
+        if (!clientId || !expiresAtMs) {
+            throw new functions.https.HttpsError("invalid-argument", "El código QR está incompleto.");
+        }
+
+        // ── Expiration Check ───────────────────────────────────────────────
+        if (expiresAtMs < Date.now()) {
+            console.log(`!! processTransaction: Token expired for client ${clientId}`);
+            throw new functions.https.HttpsError(
+                "permission-denied",
+                "El código QR ha expirado. Genera uno nuevo en tu app."
+            );
+        }
+
         const programRef = db.collection("loyalty_programs").doc(programId);
 
         try {
             return await db.runTransaction(async (tx) => {
-                const [tokenSnap, programSnap] = await Promise.all([
-                    tx.get(tokenRef),
-                    tx.get(programRef),
-                ]);
+                const programSnap = await tx.get(programRef);
 
-                // ── Validate QR Token Existence ─────────────────────────────────────
-                if (!tokenSnap.exists) {
-                    console.log(`!! processTransaction: Token not found: ${actualToken}`);
-                    throw new functions.https.HttpsError(
-                        "not-found",
-                        "El código QR es inválido o no existe en el servidor."
-                    );
-                }
-                
                 // ── Validate Program Existence ─────────────────────────────────────
                 if (!programSnap.exists) {
                     console.log(`!! processTransaction: Program not found: ${programId}`);
@@ -167,20 +194,9 @@ export const processTransaction = functions.https.onCall(
                     );
                 }
 
-                const tokenData = tokenSnap.data()!;
                 const programData = programSnap.data()!;
-                const expiresAt = tokenData.expires_at as admin.firestore.Timestamp; 
                 
-                console.log(`[DEBUG] Token found for client: ${tokenData.client_id}. Action: ${tokenData.action}`);
-
-                // ── Expiration Check ───────────────────────────────────────────────
-                if (expiresAt.toDate().getTime() < Date.now()) {
-                    console.log(`!! processTransaction: Token expired for client ${tokenData.client_id}`);
-                    throw new functions.https.HttpsError(
-                        "permission-denied",
-                        "El código QR ha expirado. Genera uno nuevo en tu app."
-                    );
-                }
+                console.log(`[DEBUG] Token validated for client: ${clientId}. Action: ${tokenData.action}`);
                 
                 // ── Intent validation ───────────────────────────────────────────────
                 if (type === "redeem") {
@@ -211,7 +227,6 @@ export const processTransaction = functions.https.onCall(
                     }
                 }
                 
-                const clientId = tokenData.client_id as string;
                 const commerceId = programData.commerce_id as string;
                 
                 const clientRef = db.collection("clients").doc(clientId);
@@ -267,7 +282,7 @@ export const processTransaction = functions.https.onCall(
                 // ── Validate Subscription ──────────────────────────────────────────
                 if (
                     commerce.subscription_status !== "active" ||
-                    new Date(commerce.subscription_expiry as string).getTime() < Date.now()
+                    _parseDate(commerce.subscription_expiry) < Date.now()
                 ) {
                     throw new functions.https.HttpsError(
                         "permission-denied",
@@ -388,32 +403,10 @@ export const processTransaction = functions.https.onCall(
                     
                     totalVisits += 1;
 
-                    tx.set(progressRef, {
-                        ...progressData,
-                        total_exp: newExp,
-                        current_stamps: newStamps,
-                        current_tier: newTier,
-                        current_streak: currentStreak,
-                        total_visits: totalVisits,
-                        last_transaction_date: new Date(nowMs).toISOString(),
-                    });
-
-                    // Append transaction record
-                    const isBonus = multiplier > 1.0;
-                    const txRef = db.collection("transactions").doc();
-                    tx.set(txRef, {
-                        id: txRef.id,
-                        client_id: clientId,
-                        commerce_id: commerceId,
-                        program_id: programId,
-                        type: "earn",
-                        points: finalPoints,
-                        description: `Puntos ganados` + (isBonus ? ` (Racha x${multiplier.toFixed(1)})` : ``),
-                        created_at: new Date(),
-                    });
-                    
                     // ── Evaluate Surprise Gifts ─────────────────────────────────
                     let triggeredGift = null;
+                    const receivedGiftsIds = (progressData.received_gifts_ids as string[]) || [];
+                    
                     const gamificationSettings = programData.gamification_settings;
                     if (gamificationSettings && Array.isArray(gamificationSettings.surpriseGifts)) {
                         const activeGifts = gamificationSettings.surpriseGifts.filter((g: any) => {
@@ -428,7 +421,7 @@ export const processTransaction = functions.https.onCall(
                             let fires = false;
                             switch (gift.trigger) {
                                 case 'nextStamp':
-                                    fires = totalVisits === 2; 
+                                    fires = !receivedGiftsIds.includes(gift.id); 
                                     break;
                                 case 'firstVisitEver':
                                     fires = totalVisits === 1;
@@ -440,19 +433,45 @@ export const processTransaction = functions.https.onCall(
                                     fires = tierUpgraded;
                                     break;
                                 case 'stampCardComplete':
-                                    fires = newStamps >= (programData.stamp_amount || 10);
+                                    fires = newStamps >= (programData.stamp_amount || 10) && currentStamps < (programData.stamp_amount || 10);
                                     break;
                                 case 'limitedTime':
-                                    fires = true; // activeUntil validated in filter
+                                    fires = !receivedGiftsIds.includes(gift.id); // Only issue once per limited time event
                                     break;
                             }
 
                             if (fires) {
                                 triggeredGift = gift;
+                                receivedGiftsIds.push(gift.id);
                                 break; // Only trigger one gift per transaction
                             }
                         }
                     }
+
+                    // Append transaction record
+                    const isBonus = multiplier > 1.0;
+                    const txRef = db.collection("transactions").doc();
+                    tx.set(txRef, {
+                        id: txRef.id,
+                        client_id: clientId,
+                        commerce_id: commerceId,
+                        program_id: programId,
+                        type: "earn",
+                        points: finalPoints,
+                        description: `Puntos ganados` + (isBonus ? ` (Racha x${multiplier.toFixed(1)})` : ``),
+                        created_at: new Date(),
+                    });
+
+                    tx.set(progressRef, {
+                        ...progressData,
+                        total_exp: newExp,
+                        current_stamps: newStamps,
+                        current_tier: newTier,
+                        current_streak: currentStreak,
+                        total_visits: totalVisits,
+                        last_transaction_date: new Date(nowMs).toISOString(),
+                        received_gifts_ids: receivedGiftsIds,
+                    });
 
                     if (triggeredGift) {
                         const giftId = db.collection("clients").doc().id; // generate random ID
@@ -532,8 +551,7 @@ export const processTransaction = functions.https.onCall(
                         client_name: clientDisplayName,
                     });
 
-                    // Consume the token directly before returning (all writes at the end)
-                    tx.delete(tokenRef);
+                    // Firebase backend now uses crypto signatures. Token has no DB representations, logic ends here.
 
                     return { 
                         success: true, 
@@ -654,8 +672,7 @@ export const processTransaction = functions.https.onCall(
                         client_name: redeemClientName,
                     });
 
-                    // Consume the token directly before returning (all writes at the end)
-                    tx.delete(tokenRef);
+                    // Firebase backend now uses crypto signatures. Token has no DB representations, logic ends here.
 
                     console.log("<- processTransaction SUCCESS (Redeem).");
                     return { 
@@ -708,14 +725,14 @@ export const validateSubscription = functions.https.onCall(
         }
 
         const data = commerceSnap.data()!;
-        const expiryTs = data.subscription_expiry as admin.firestore.Timestamp;
+        const expiryTime = _parseDate(data.subscription_expiry);
         const isActive =
-            data.subscription_status === "active" && expiryTs.toDate().getTime() > Date.now();
+            data.subscription_status === "active" && expiryTime > Date.now();
 
         return {
             status: data.subscription_status,
             isActive,
-            expiresAt: expiryTs.toDate().toISOString(),
+            expiresAt: new Date(expiryTime).toISOString(),
         };
     }
 );
@@ -748,6 +765,23 @@ export const onSubscriptionExpired = functions.scheduler.onSchedule(
         console.log(`Expired ${expiredQuery.size} subscriptions.`);
     }
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helper: Robust Date Parsing
+// ─────────────────────────────────────────────────────────────────────────────
+function _parseDate(val: any): number {
+    if (!val) return 0;
+    if (val.toDate && typeof val.toDate === 'function') {
+        return val.toDate().getTime();
+    }
+    if (typeof val === 'string' || typeof val === 'number') {
+        return new Date(val).getTime();
+    }
+    if (val instanceof Date) {
+        return val.getTime();
+    }
+    return 0;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helper: calculate GLOBAL client tier (0, 1000, 5000, 15000)

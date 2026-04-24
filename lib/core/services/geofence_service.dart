@@ -1,9 +1,11 @@
 // lib/core/services/geofence_service.dart
 
 import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fidelidapp/core/logging/app_logger.dart';
 import 'package:fidelidapp/core/services/notification_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:injectable/injectable.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -84,6 +86,12 @@ class GeofenceService {
 
   Future<void> _fetchNearbyCommercesWithGeofences() async {
     try {
+      // Only fetch if user is authenticated to avoid Permission Denied errors
+      if (FirebaseAuth.instance.currentUser == null) {
+        AppLogger.i(_tag, 'Skipping geofence fetch: User not authenticated');
+        return;
+      }
+
       // For Phase 1, we fetch ALL commerces with geofenceActive = true.
       // In a very large app, we'd use a Geoquery, but for cost-efficiency with few commerces,
       // a simple filtered query is fine if the list isn't massive.

@@ -47,7 +47,9 @@ class _ClientSetupScreenState extends ConsumerState<ClientSetupScreen> {
     if (!_formKey.currentState!.validate() || _birthDate == null) {
       if (_birthDate == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Por favor, selecciona tu fecha de nacimiento')),
+          const SnackBar(
+            content: Text('Por favor, selecciona tu fecha de nacimiento'),
+          ),
         );
       }
       return;
@@ -64,17 +66,19 @@ class _ClientSetupScreenState extends ConsumerState<ClientSetupScreen> {
         'last_name': _lastNameController.text.trim(),
         'phone': _phoneController.text.trim(),
         'birth_date': _birthDate!.toUtc().toIso8601String(),
-        'display_name': '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}',
+        'display_name':
+            '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}',
       };
 
-      final error = await ref.read(authProvider.notifier).updateUserProfile(
-            uid: user.id,
-            data: data,
-          );
+      final error = await ref
+          .read(authProvider.notifier)
+          .updateUserProfile(uid: user.id, data: data);
 
       if (mounted) {
         if (error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(error)));
         } else {
           context.go('/main');
         }
@@ -110,11 +114,13 @@ class _ClientSetupScreenState extends ConsumerState<ClientSetupScreen> {
                 const Gap(8),
                 Text(
                   'Completa tu perfil para empezar a ganar beneficios exclusivos.',
-                  style: theme.textTheme.bodyLarge?.copyWith(color: cs.onSurfaceVariant),
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
                 ),
                 const Gap(40),
 
-                _Label('¿Cómo te llamas?'),
+                const _Label('¿Cómo te llamas?'),
                 Row(
                   children: [
                     Expanded(
@@ -122,7 +128,8 @@ class _ClientSetupScreenState extends ConsumerState<ClientSetupScreen> {
                         controller: _firstNameController,
                         label: 'Nombre',
                         icon: Icons.person_outline_rounded,
-                        validator: (v) => (v == null || v.isEmpty) ? 'Requerido' : null,
+                        validator: (v) =>
+                            (v == null || v.isEmpty) ? 'Requerido' : null,
                       ),
                     ),
                     const Gap(12),
@@ -130,33 +137,40 @@ class _ClientSetupScreenState extends ConsumerState<ClientSetupScreen> {
                       child: _PremiumField(
                         controller: _lastNameController,
                         label: 'Apellido',
-                        validator: (v) => (v == null || v.isEmpty) ? 'Requerido' : null,
+                        validator: (v) =>
+                            (v == null || v.isEmpty) ? 'Requerido' : null,
                       ),
                     ),
                   ],
                 ),
                 const Gap(24),
 
-                _Label('Tu contacto'),
+                const _Label('Tu contacto'),
                 _PremiumField(
                   controller: _phoneController,
                   label: 'Teléfono / WhatsApp',
                   icon: Icons.phone_android_rounded,
                   keyboardType: TextInputType.phone,
-                  validator: (v) => (v == null || v.length < 8) ? 'Teléfono inválido' : null,
+                  validator: (v) =>
+                      (v == null || v.length < 8) ? 'Teléfono inválido' : null,
                 ),
                 const Gap(24),
 
-                _Label('Fecha de nacimiento'),
+                const _Label('Fecha de nacimiento'),
                 InkWell(
                   onTap: _selectBirthDate,
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 18,
+                    ),
                     decoration: BoxDecoration(
-                      color: cs.surfaceVariant.withAlpha(50),
+                      color: cs.surfaceContainerHighest.withAlpha(50),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: cs.outlineVariant.withAlpha(100)),
+                      border: Border.all(
+                        color: cs.outlineVariant.withAlpha(100),
+                      ),
                     ),
                     child: Row(
                       children: [
@@ -168,11 +182,17 @@ class _ClientSetupScreenState extends ConsumerState<ClientSetupScreen> {
                               : '${_birthDate!.day}/${_birthDate!.month}/${_birthDate!.year}',
                           style: theme.textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: _birthDate == null ? cs.outline : cs.onSurface,
+                            color: _birthDate == null
+                                ? cs.outline
+                                : cs.onSurface,
                           ),
                         ),
                         const Spacer(),
-                        Icon(Icons.calendar_today_rounded, size: 18, color: cs.primary),
+                        Icon(
+                          Icons.calendar_today_rounded,
+                          size: 18,
+                          color: cs.primary,
+                        ),
                       ],
                     ),
                   ),
@@ -185,15 +205,23 @@ class _ClientSetupScreenState extends ConsumerState<ClientSetupScreen> {
                   child: FilledButton(
                     onPressed: _isSubmitting ? null : _submit,
                     style: FilledButton.styleFrom(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
                       elevation: 4,
                       shadowColor: cs.primary.withAlpha(100),
                     ),
                     child: _isSubmitting
-                        ? const CircularProgressIndicator(color: Colors.white, strokeWidth: 3)
+                        ? const CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 3,
+                          )
                         : const Text(
                             '¡Comenzar mi aventura!',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                   ),
                 ),
@@ -203,7 +231,10 @@ class _ClientSetupScreenState extends ConsumerState<ClientSetupScreen> {
                     onPressed: () => ref.read(authProvider.notifier).signOut(),
                     child: Text(
                       'Cerrar sesión',
-                      style: TextStyle(color: cs.error, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: cs.error,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
@@ -217,8 +248,8 @@ class _ClientSetupScreenState extends ConsumerState<ClientSetupScreen> {
 }
 
 class _Label extends StatelessWidget {
-  final String text;
   const _Label(this.text);
+  final String text;
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -226,21 +257,15 @@ class _Label extends StatelessWidget {
       child: Text(
         text,
         style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: Theme.of(context).colorScheme.primary,
-            ),
+          fontWeight: FontWeight.w800,
+          color: Theme.of(context).colorScheme.primary,
+        ),
       ),
     );
   }
 }
 
 class _PremiumField extends StatelessWidget {
-  final TextEditingController controller;
-  final String label;
-  final IconData? icon;
-  final TextInputType? keyboardType;
-  final String? Function(String?)? validator;
-
   const _PremiumField({
     required this.controller,
     required this.label,
@@ -248,6 +273,11 @@ class _PremiumField extends StatelessWidget {
     this.keyboardType,
     this.validator,
   });
+  final TextEditingController controller;
+  final String label;
+  final IconData? icon;
+  final TextInputType? keyboardType;
+  final String? Function(String?)? validator;
 
   @override
   Widget build(BuildContext context) {
@@ -260,7 +290,7 @@ class _PremiumField extends StatelessWidget {
         labelText: label,
         prefixIcon: icon != null ? Icon(icon, color: cs.primary) : null,
         filled: true,
-        fillColor: cs.surfaceVariant.withAlpha(50),
+        fillColor: cs.surfaceContainerHighest.withAlpha(50),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20),
           borderSide: BorderSide(color: cs.outlineVariant.withAlpha(100)),

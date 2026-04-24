@@ -1,8 +1,9 @@
 import 'package:fidelidapp/presentation/viewmodels/animation/animation_trigger_notifier.dart';
+import 'package:fidelidapp/presentation/widgets/animations/elegant_confetti.dart';
+import 'package:fidelidapp/presentation/widgets/animations/glass_toast.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:gap/gap.dart';
-import 'package:lottie/lottie.dart';
 
 class AnimationOverlay extends ConsumerStatefulWidget {
   const AnimationOverlay({super.key, required this.child});
@@ -14,55 +15,33 @@ class AnimationOverlay extends ConsumerStatefulWidget {
 
 class _AnimationOverlayState extends ConsumerState<AnimationOverlay>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
+  late AnimationController _toastController;
   late Animation<Offset> _slideAnimation;
-  bool _isExiting = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _toastController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
 
-    _scaleAnimation = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(
-          begin: 0.0,
-          end: 1.2,
-        ).chain(CurveTween(curve: Curves.easeOutBack)),
-        weight: 60,
-      ),
-      TweenSequenceItem(
-        tween: Tween(
-          begin: 1.2,
-          end: 1.0,
-        ).chain(CurveTween(curve: Curves.easeOut)),
-        weight: 40,
-      ),
-    ]).animate(_controller);
-
     _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.5),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+      begin: const Offset(0, -1.5),
+      end: const Offset(0, 0.1),
+    ).animate(CurvedAnimation(parent: _toastController, curve: Curves.easeOutExpo));
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _toastController.dispose();
     super.dispose();
   }
 
-  void _triggerExit() {
-    if (_isExiting) return;
-    _isExiting = true;
-    _controller.reverse().then((_) {
+  void _hideToast() {
+    _toastController.reverse().then((_) {
       if (mounted) {
         ref.read(animationTriggerProvider.notifier).stop();
-        _isExiting = false;
       }
     });
   }
@@ -73,128 +52,40 @@ class _AnimationOverlayState extends ConsumerState<AnimationOverlay>
 
     ref.listen(animationTriggerProvider, (prev, next) {
       if (next.isPlaying && !(prev?.isPlaying ?? false)) {
-        _isExiting = false;
-        _controller.forward(from: 0.0);
+        HapticFeedback.heavyImpact();
+        _toastController.forward(from: 0.0);
+        
+        Future.delayed(const Duration(milliseconds: 3500), () {
+          if (mounted && ref.read(animationTriggerProvider).isPlaying) {
+            _hideToast();
+          }
+        });
       }
     });
 
     return Stack(
       children: [
         widget.child,
-        if (state.isPlaying)
-          Positioned.fill(
-            child: Material(
-              color: Colors.black.withOpacity(0.5),
-              child: InkWell(
-                onTap: _triggerExit,
-                child: Center(
-                  child: AnimatedBuilder(
-                    animation: _controller,
-                    builder: (context, child) {
-                      return Transform.translate(
-                        offset: Offset(
-                          0,
-                          _slideAnimation.value.dy *
-                              200 *
-                              (1 - _controller.value),
-                        ),
-                        child: Transform.scale(
-                          scale: _scaleAnimation.value,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Glow/Aura backdrop effect
-                        Container(
-                          width: 300,
-                          height: 300,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.primary.withOpacity(0.3),
-                                blurRadius: 100,
-                                spreadRadius: 50,
-                              ),
-                              BoxShadow(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.tertiary.withOpacity(0.3),
-                                blurRadius: 120,
-                                spreadRadius: 20,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 450,
-                              height: 450,
-                              child: state.url?.startsWith('http') == true
-                                  ? Lottie.network(
-                                      state.url!,
-                                      repeat: false,
-                                      onLoaded: (composition) {
-                                        Future.delayed(
-                                          composition.duration -
-                                              const Duration(milliseconds: 300),
-                                          () {
-                                            if (context.mounted) _triggerExit();
-                                          },
-                                        );
-                                      },
-                                    )
-                                  : Lottie.asset(
-                                      state.url ??
-                                          'assets/animations/success_check.json',
-                                      repeat: false,
-                                      onLoaded: (composition) {
-                                        Future.delayed(
-                                          composition.duration -
-                                              const Duration(milliseconds: 300),
-                                          () {
-                                            if (context.mounted) _triggerExit();
-                                          },
-                                        );
-                                      },
-                                    ),
-                            ),
-                            const Gap(8),
-                            if (state.label != null)
-                              Text(
-                                state.label!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.5,
-                                  shadows: [
-                                    Shadow(
-                                      color: Colors.black54,
-                                      blurRadius: 15,
-                                      offset: Offset(0, 6),
-                                    ),
-                                    Shadow(
-                                      color: Colors.black87,
-                                      blurRadius: 30,
-                                      offset: Offset(0, 10),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+
+        if (state.isPlaying && state.isConfetti)
+          const Positioned.fill(
+             child: IgnorePointer(child: ElegantConfetti()),
+          ),
+
+        if (state.isPlaying && state.title != null)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              ignoring: true, // Non-blocking
+              child: SlideTransition(
+                position: _slideAnimation,
+                child: GlassToast(
+                  title: state.title!,
+                  subtitle: state.subtitle,
+                  icon: state.icon,
+                  isError: state.isError,
                 ),
               ),
             ),

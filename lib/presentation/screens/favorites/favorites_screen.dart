@@ -15,6 +15,7 @@ import 'package:fidelidapp/domain/use_cases/client/toggle_commerce_like_use_case
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/loyalty/loyalty_program_notifier.dart';
+import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -137,8 +138,12 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen>
               // ── Content ───────────────────────────────────────────────────
               liked.isEmpty
                   ? SliverFillRemaining(
-                      child: _EmptyFavorites(
-                        onExplore: () =>
+                      child: AppEmptyState(
+                        title: 'Aún no tienes favoritos',
+                        message: 'Guarda los comercios que más te gustan tocando el corazón.',
+                        icon: Icons.favorite_border_rounded,
+                        actionLabel: 'Explorar comercios',
+                        onAction: () =>
                             StatefulNavigationShell.of(context).goBranch(0),
                       ),
                     )
@@ -763,94 +768,7 @@ class _SpringHeartState extends State<_SpringHeart>
   }
 }
 
-// ── Empty state ───────────────────────────────────────────────────────────────
-class _EmptyFavorites extends StatefulWidget {
-  const _EmptyFavorites({required this.onExplore});
-  final VoidCallback onExplore;
 
-  @override
-  State<_EmptyFavorites> createState() => _EmptyFavoritesState();
-}
-
-class _EmptyFavoritesState extends State<_EmptyFavorites>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-  late Animation<double> _scale;
-  late Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 700),
-    )..forward();
-    _scale = CurvedAnimation(parent: _ctrl, curve: Curves.elasticOut);
-    _fade = CurvedAnimation(parent: _ctrl, curve: const Interval(0, 0.6));
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Center(
-      child: FadeTransition(
-        opacity: _fade,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ScaleTransition(
-              scale: _scale,
-              child: Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [
-                      colorScheme.primaryContainer,
-                      colorScheme.secondaryContainer,
-                    ],
-                  ),
-                ),
-                child: Icon(
-                  Icons.favorite_rounded,
-                  size: 38,
-                  color: colorScheme.primary,
-                ),
-              ),
-            ),
-            const Gap(20),
-            Text(
-              'Aún no tienes favoritos',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const Gap(6),
-            Text(
-              'Guarda los comercios que más\nte gustan tocando ❤️',
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colorScheme.outline),
-            ),
-            const Gap(24),
-            FilledButton.tonal(
-              onPressed: widget.onExplore,
-              child: const Text('Explorar comercios'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 // ── Sort Mode ─────────────────────────────────────────────────────────────────
 enum _SortMode {

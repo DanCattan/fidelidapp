@@ -8,7 +8,6 @@ import 'package:fidelidapp/presentation/viewmodels/promotion/promotion_providers
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
-import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 

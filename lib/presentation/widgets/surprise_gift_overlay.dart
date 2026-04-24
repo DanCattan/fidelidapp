@@ -1,12 +1,14 @@
 // lib/presentation/widgets/surprise_gift_overlay.dart
 // ─────────────────────────────────────────────────────────────────────────────
-// Full-screen Lottie overlay shown when a client receives a surprise gift.
-// Minimal, friendly, auto-dismisses. Does not grant points.
+// Premium Card Reveal overlay shown when a client receives a surprise gift.
+// Minimal, vibrant, and elegant.
 // ─────────────────────────────────────────────────────────────────────────────
+import 'package:fidelidapp/core/theme/app_colors.dart';
 import 'package:fidelidapp/domain/entities/surprise_gift.dart';
+import 'package:fidelidapp/presentation/widgets/animations/elegant_confetti.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:lottie/lottie.dart';
 
 class SurpriseGiftOverlay extends StatefulWidget {
   const SurpriseGiftOverlay({
@@ -24,16 +26,24 @@ class SurpriseGiftOverlay extends StatefulWidget {
 
   /// Convenience static method to show the overlay as a global route.
   static Future<void> show(BuildContext context, {required ReceivedGift gift}) {
+    HapticFeedback.heavyImpact();
     return showGeneralDialog(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Cerrar regalo',
-      barrierColor: Colors.black.withAlpha(160),
-      transitionDuration: const Duration(milliseconds: 400),
+      barrierColor: Colors.black.withAlpha(200),
+      transitionDuration: const Duration(milliseconds: 600),
       transitionBuilder: (_, animation, __, child) {
-        return ScaleTransition(
-          scale: CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
-          child: FadeTransition(opacity: animation, child: child),
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            // Smooth glass background
+            const Positioned.fill(child: IgnorePointer(child: ElegantConfetti())),
+            ScaleTransition(
+              scale: CurvedAnimation(parent: animation, curve: Curves.easeOutExpo),
+              child: FadeTransition(opacity: animation, child: child),
+            ),
+          ],
         );
       },
       pageBuilder: (_, __, ___) => SurpriseGiftOverlay(
@@ -51,21 +61,25 @@ class SurpriseGiftOverlay extends StatefulWidget {
 
 class _SurpriseGiftOverlayState extends State<SurpriseGiftOverlay>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  late final AnimationController _cardController;
+  late final Animation<double> _breatheAnimation;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this);
-    // Auto-dismiss after animation completes (≈3 seconds)
-    Future.delayed(const Duration(seconds: 4), () {
-      if (mounted) widget.onDismiss?.call();
-    });
+    _cardController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    )..repeat(reverse: true);
+
+    _breatheAnimation = Tween<double>(begin: 1.0, end: 1.05).animate(
+      CurvedAnimation(parent: _cardController, curve: Curves.easeInOut),
+    );
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _cardController.dispose();
     super.dispose();
   }
 
@@ -81,124 +95,156 @@ class _SurpriseGiftOverlayState extends State<SurpriseGiftOverlay>
       child: Material(
         color: Colors.transparent,
         child: Center(
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 32),
-            padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
-            decoration: BoxDecoration(
-              color: cs.surface,
-              borderRadius: BorderRadius.circular(32),
-              boxShadow: [
-                BoxShadow(
-                  color: cs.primary.withAlpha(60),
-                  blurRadius: 40,
-                  spreadRadius: 2,
-                ),
-              ],
+          child: AnimatedBuilder(
+            animation: _breatheAnimation,
+            builder: (context, child) => Transform.scale(
+              scale: _breatheAnimation.value,
+              child: child,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // ── Lottie animation ─────────────────────────────────────────
-                Lottie.asset(
-                  'assets/animations/reward.json',
-                  controller: _controller,
-                  width: 140,
-                  height: 140,
-                  repeat: false,
-                  onLoaded: (comp) {
-                    _controller
-                      ..duration = comp.duration
-                      ..forward();
-                  },
+            child: Container(
+              width: MediaQuery.of(context).size.width * 0.85,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(32),
+                gradient: const LinearGradient(
+                  colors: [AppColors.accent, Color(0xFFF9A826)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-
-                // ── Gift tag line ─────────────────────────────────────────────
-                Text(
-                  '🎁 ¡Regalo de ${widget.commerceName}!',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: cs.primary,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.accent.withAlpha(120),
+                    blurRadius: 40,
+                    spreadRadius: 8,
                   ),
-                  textAlign: TextAlign.center,
+                ],
+              ),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(28, 40, 28, 28),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(30),
+                  color: cs.surface, // Clean inner body
                 ),
-                const SizedBox(height: 8),
-
-                // ── Gift name ─────────────────────────────────────────────────
-                Text(
-                  widget.giftName,
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: cs.onSurface,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-
-                // ── Expiry badge ──────────────────────────────────────────────
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: daysLeft <= 2
-                        ? Colors.red.withAlpha(20)
-                        : cs.primaryContainer.withAlpha(80),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: daysLeft <= 2
-                          ? Colors.red.withAlpha(80)
-                          : cs.primary.withAlpha(60),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.timer_outlined,
-                        size: 14,
-                        color: daysLeft <= 2 ? Colors.red : cs.primary,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Premium 3D Icon Glow
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.accent.withAlpha(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.accent.withAlpha(50),
+                            blurRadius: 30,
+                            spreadRadius: 10,
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        daysLeft <= 0
-                            ? 'Vence hoy'
-                            : 'Válido hasta $expiryStr ($daysLeft días)',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: daysLeft <= 2 ? Colors.red : cs.primary,
+                      child: const Icon(
+                        Icons.card_giftcard_rounded,
+                        size: 64,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+
+                    Text(
+                      '¡WOW!',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: cs.primary,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    
+                    Text(
+                      'Regalo Sorpresa',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    Text(
+                      widget.giftName,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.accent,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+
+                    Text(
+                      'Cortesía de ${widget.commerceName}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 32),
+
+                    // Expiry badge
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: daysLeft <= 2
+                            ? Colors.red.withAlpha(20)
+                            : cs.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(100),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.timer_outlined,
+                            size: 16,
+                            color: daysLeft <= 2 ? Colors.red : cs.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            daysLeft <= 0
+                                ? 'Debe usarse HOY'
+                                : 'Válido hasta $expiryStr',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: daysLeft <= 2 ? Colors.red : cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+
+                    FilledButton.tonal(
+                      onPressed: widget.onDismiss,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: cs.primary,
+                        foregroundColor: cs.onPrimary,
+                        minimumSize: const Size(double.infinity, 56),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(100),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // ── Disclaimer ────────────────────────────────────────────────
-                Text(
-                  'Muestra este mensaje al cajero para canjear tu regalo',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.outline,
-                    fontSize: 11,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-
-                // ── Dismiss button ────────────────────────────────────────────
-                FilledButton.tonal(
-                  onPressed: widget.onDismiss,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      child: const Text(
+                        '¡Impresionante! 🎉',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: const Text('¡Entendido! 🎉'),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

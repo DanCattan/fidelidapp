@@ -16,7 +16,6 @@ import 'package:fidelidapp/domain/use_cases/auth/sign_out_use_case.dart';
 import 'package:fidelidapp/domain/use_cases/auth/sign_up_use_case.dart';
 import 'package:fidelidapp/domain/use_cases/use_case.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'auth_notifier.g.dart';
@@ -27,7 +26,7 @@ class AuthNotifier extends _$AuthNotifier {
   @override
   Stream<AppUser?> build() {
     final repo = getIt<IAuthRepository>();
-    return repo.authStateChanges;
+    return repo.authStateChanges.distinct();
   }
 
   /// Signs the user in.
@@ -86,6 +85,7 @@ class AuthNotifier extends _$AuthNotifier {
       'role': newRole,
       'display_name': displayName,
       'email': email,
+      'has_completed_onboarding': false,
     }, SetOptions(merge: true));
 
     final now = DateTime.now().toUtc().toIso8601String();
@@ -106,17 +106,17 @@ class AuthNotifier extends _$AuthNotifier {
           'owner_id': userId,
           'name': resolvedName,
           'category': 'General',
-          ...(!commerceDoc.exists
-              ? {
-                  'subscription_status': 'trial',
-                  'subscription_tier': 'trial',
-                  'subscription_expiry': DateTime.now()
-                      .add(const Duration(days: 14))
-                      .toUtc()
-                      .toIso8601String(),
-                  'created_at': now,
-                }
-              : {}),
+                ...(!commerceDoc.exists
+                ? {
+                    'subscription_status': 'active',
+                    'subscription_tier': 'lite',
+                    'subscription_expiry': DateTime.now()
+                        .add(const Duration(days: 3650)) // 10 years for testing Lite
+                        .toUtc()
+                        .toIso8601String(),
+                    'created_at': now,
+                  }
+                : {}),
           'accepts_donations': false,
           'has_points_system': true,
           'is_mock': false,
@@ -249,6 +249,20 @@ class AuthNotifier extends _$AuthNotifier {
     await currentUser.delete();
 
     // Auth state stream will emit null → router redirects to login
+    ref.invalidateSelf();
+  }
+
+  /// Marks the current user's onboarding as completed in Firestore.
+  Future<void> completeOnboarding() async {
+    final user = state.value;
+    if (user == null) return;
+
+    final firestore = getIt<FirebaseFirestore>();
+    await firestore.collection('users').doc(user.id).update({
+      'has_completed_onboarding': true,
+    });
+    
+    // Invalidate state to trigger router re-evaluation
     ref.invalidateSelf();
   }
 }

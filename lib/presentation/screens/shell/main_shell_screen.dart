@@ -4,8 +4,10 @@
 // Adapts the tabs based on the user role (commerce vs client).
 // ─────────────────────────────────────────────────────────────────────────────
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
+import 'package:fidelidapp/presentation/widgets/app_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 
 /// Main scaffold wrapping the navigation tabs.
@@ -19,8 +21,25 @@ class MainShellScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
-    final user = authState.asData?.value;
-    final isCommerce = user?.isCommerce ?? false;
+    final user = authState.value;
+    
+    if (user == null) {
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: const [
+              AppLoadingIndicator(),
+              Gap(16),
+              Text('Preparando sesión...', style: TextStyle(color: Colors.grey)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final isCommerce = user.isCommerce;
 
     // Commerce tabs: Inicio | Escanear | Reportes | Productos | Perfil
     final tabs = isCommerce
@@ -51,21 +70,58 @@ class MainShellScreen extends ConsumerWidget {
               label: 'Perfil',
             ),
           ]
-        : const [
+        : [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home),
               label: 'Inicio',
             ),
             NavigationDestination(
-              icon: Icon(Icons.qr_code_outlined),
-              selectedIcon: Icon(Icons.qr_code),
-              label: 'Mi Código',
-            ),
-            NavigationDestination(
               icon: Icon(Icons.receipt_long_outlined),
               selectedIcon: Icon(Icons.receipt_long),
               label: 'Historial',
+            ),
+            NavigationDestination(
+              icon: Transform.translate(
+                offset: const Offset(0, -12),
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primary,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(context).colorScheme.primary.withAlpha(80),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(Icons.qr_code, color: Colors.white, size: 30),
+                ),
+              ),
+              selectedIcon: Transform.translate(
+                offset: const Offset(0, -12),
+                child: Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(context).colorScheme.primary.withAlpha(120),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(Icons.qr_code, color: Colors.white, size: 32),
+                ),
+              ),
+              label: '',
             ),
             NavigationDestination(
               icon: Icon(Icons.favorite_border_rounded),
@@ -86,20 +142,27 @@ class MainShellScreen extends ConsumerWidget {
         if (branch >= 5) return branch - 1;
         return branch;
       }
-      if (branch >= 4) return branch - 1;
-      if (branch == 3) return 0; // Should not happen for client
-      return branch;
+      
+      if (branch == 0) return 0; // Inicio -> Tab 0
+      if (branch == 2) return 1; // Historial -> Tab 1
+      if (branch == 1) return 2; // Mi Código -> Tab 2
+      if (branch == 4) return 3; // Favoritos -> Tab 3
+      if (branch == 5) return 4; // Perfil -> Tab 4
+      return 0; // Fallback
     }
 
     int mapIndexToBranch(int index) {
       if (isCommerce) {
-        // Since we removed 'Productos' (index 4), 
-        // if index is 4 (Perfil), it should point to branch 5.
         if (index >= 4) return index + 1;
         return index;
       }
-      if (index >= 3) return index + 1;
-      return index;
+      
+      if (index == 0) return 0; // Tab 0 -> Inicio
+      if (index == 1) return 2; // Tab 1 -> Historial
+      if (index == 2) return 1; // Tab 2 -> Mi Código
+      if (index == 3) return 4; // Tab 3 -> Favoritos
+      if (index == 4) return 5; // Tab 4 -> Perfil
+      return 0; // Fallback
     }
 
     return Scaffold(

@@ -192,6 +192,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const Gap(32),
 
+                // ── Commerce Entry ───────────────────────────────────────────
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer.withAlpha(80),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: colorScheme.secondaryContainer),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surface,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.storefront_rounded,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      const Gap(16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '¿Tienes un negocio?',
+                              style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              'Únete a FidelidApp',
+                              style: textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      FilledButton.tonal(
+                        onPressed: () => context.push(AppRoutes.registerCommerce),
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          // Force minimum width to 0 to prevent "infinite width" crash in Row
+                          minimumSize: const Size(0, 40), 
+                        ),
+                        child: const Text('Registrar'),
+                      ),
+                    ],
+                  ),
+                ),
+                const Gap(32),
+
+
                 // ── Social Login ───────────────────────────────────────────
                 Row(
                   children: [

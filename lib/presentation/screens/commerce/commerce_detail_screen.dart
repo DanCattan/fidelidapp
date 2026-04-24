@@ -26,7 +26,8 @@ class CommerceDetailScreen extends ConsumerStatefulWidget {
   final Commerce commerce;
 
   @override
-  ConsumerState<CommerceDetailScreen> createState() => _CommerceDetailScreenState();
+  ConsumerState<CommerceDetailScreen> createState() =>
+      _CommerceDetailScreenState();
 }
 
 class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
@@ -64,7 +65,8 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
       }
     }
 
-    final displayLogo = upToDateCommerce.logoUrl ??
+    final displayLogo =
+        upToDateCommerce.logoUrl ??
         'https://images.unsplash.com/photo-1583258292688-d5004276d3db?auto=format&fit=crop&q=80&w=200&h=200';
 
     final currentUserData = ref.watch(authProvider);
@@ -91,10 +93,15 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                     imageUrl: upToDateCommerce.bannerUrl ?? '',
                     fit: BoxFit.cover,
                     width: double.infinity,
-                    placeholder: (context, url) => Container(color: Colors.grey.shade100),
+                    placeholder: (context, url) =>
+                        Container(color: Colors.grey.shade100),
                     errorWidget: (context, url, err) => Container(
                       color: Colors.grey.shade200,
-                      child: Icon(Icons.image_not_supported_rounded, color: Colors.grey.shade400, size: 48),
+                      child: Icon(
+                        Icons.image_not_supported_rounded,
+                        color: Colors.grey.shade400,
+                        size: 48,
+                      ),
                     ),
                   ),
                   // 2. Multi-stage Gradient for maximum readability
@@ -120,22 +127,29 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
             actions: [
               Consumer(
                 builder: (context, ref, _) {
-                  final isFavorite = upToDateCommerce.userProgress?.hasLiked ?? false;
-                  
+                  final isFavorite =
+                      upToDateCommerce.userProgress?.hasLiked ?? false;
+
                   return IconButton(
                     onPressed: () async {
                       HapticFeedback.lightImpact();
                       final uc = getIt<ToggleCommerceLikeUseCase>();
-                      await uc(ToggleLikeParams(
-                        clientId: currentUser?.id ?? '',
-                        commerceId: upToDateCommerce.id,
-                      )).run();
-                      ref.invalidate(singleGamifiedCommerceProvider(upToDateCommerce.id));
+                      await uc(
+                        ToggleLikeParams(
+                          clientId: currentUser?.id ?? '',
+                          commerceId: upToDateCommerce.id,
+                        ),
+                      ).run();
+                      ref.invalidate(
+                        singleGamifiedCommerceProvider(upToDateCommerce.id),
+                      );
                     },
                     icon: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 300),
                       child: Icon(
-                        isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                        isFavorite
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
                         key: ValueKey<bool>(isFavorite),
                         color: isFavorite ? Colors.redAccent : Colors.white,
                       ),
@@ -156,11 +170,17 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 const Gap(20),
-                _buildPedidosYaCompactCard(context, theme, upToDateCommerce, displayLogo),
+                _buildPedidosYaCompactCard(
+                  context,
+                  theme,
+                  upToDateCommerce,
+                  displayLogo,
+                ),
                 const Gap(24),
                 _buildVisualTierProgress(context, theme, upToDateCommerce),
                 const SizedBox(height: 8),
-                if (upToDateCommerce.hasPointsSystem || activeProgram != null) ...[
+                if (upToDateCommerce.hasPointsSystem ||
+                    activeProgram != null) ...[
                   SizedBox(
                     width: double.infinity, // Expansion for more width
                     child: Transform.scale(
@@ -174,21 +194,24 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                   const SizedBox(height: 16),
                 ],
                 if (upToDateCommerce.userProgress != null || isOwner) ...[
-                  _buildQuickActions(context, theme, upToDateCommerce),
-                  const SizedBox(height: 24),
+                  const Gap(8),
                 ],
-                if (activeProgram != null && activeProgram.rewards.isNotEmpty) ...[
+                if (activeProgram != null &&
+                    activeProgram.rewards.isNotEmpty) ...[
                   Padding(
                     key: _rewardsKey,
                     padding: EdgeInsets.zero,
-                    child: _buildPremiumRewardsCatalog(context, theme, activeProgram, ref, upToDateCommerce),
+                    child: _buildPremiumRewardsCatalog(
+                      context,
+                      theme,
+                      activeProgram,
+                      ref,
+                      upToDateCommerce,
+                    ),
                   ),
                   const SizedBox(height: 32),
                 ],
                 _buildActivityHistory(context, theme, upToDateCommerce),
-                const SizedBox(height: 32),
-                if (upToDateCommerce.instagramUrl != null || upToDateCommerce.websiteUrl != null)
-                  _buildSocialLinks(context, theme, upToDateCommerce),
                 const SizedBox(height: 50),
               ]),
             ),
@@ -198,14 +221,20 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
     );
   }
 
-  Widget _buildPedidosYaCompactCard(BuildContext context, ThemeData theme, Commerce commerce, String displayLogo) {
+  Widget _buildPedidosYaCompactCard(
+    BuildContext context,
+    ThemeData theme,
+    Commerce commerce,
+    String displayLogo,
+  ) {
     final brandColor = _parseBrandColor(commerce, theme);
     final logoUrl = commerce.logoUrl ?? displayLogo;
 
-    final schedule = commerce.openingHours ?? 
-                     (commerce.openTime != null && commerce.closeTime != null 
-                      ? '${commerce.openTime} - ${commerce.closeTime}' 
-                      : 'Horario no disponible');
+    final schedule =
+        commerce.openingHours ??
+        (commerce.openTime != null && commerce.closeTime != null
+            ? '${commerce.openTime} - ${commerce.closeTime}'
+            : 'Horario no disponible');
 
     return Container(
       width: double.infinity,
@@ -235,14 +264,22 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                   shape: BoxShape.circle,
                   color: Colors.white,
                   border: Border.all(color: Colors.grey.shade100, width: 1.5),
-                  boxShadow: [BoxShadow(color: Colors.black.withAlpha(5), blurRadius: 5)],
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withAlpha(5), blurRadius: 5),
+                  ],
                 ),
                 child: ClipOval(
                   child: CachedNetworkImage(
                     imageUrl: logoUrl,
                     fit: BoxFit.cover,
-                    placeholder: (context, url) => const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                    errorWidget: (context, url, error) => Icon(Icons.storefront_rounded, color: Colors.grey.shade300, size: 24),
+                    placeholder: (context, url) => const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    errorWidget: (context, url, error) => Icon(
+                      Icons.storefront_rounded,
+                      color: Colors.grey.shade300,
+                      size: 24,
+                    ),
                   ),
                 ),
               ),
@@ -266,17 +303,28 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                         ),
                         if (commerce.rating != null)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.amber.withAlpha(30),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.star_rounded, color: Colors.amber, size: 14),
+                                const Icon(
+                                  Icons.star_rounded,
+                                  color: Colors.amber,
+                                  size: 14,
+                                ),
                                 Text(
                                   ' ${commerce.rating!.toStringAsFixed(1)}',
-                                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11, color: Colors.amber),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 11,
+                                    color: Colors.amber,
+                                  ),
                                 ),
                               ],
                             ),
@@ -286,7 +334,9 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                     const Gap(2),
                     Text(
                       commerce.name,
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
@@ -295,12 +345,17 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
           ),
           const Gap(12),
           // Description
-          if (commerce.shortDescription != null || commerce.description != null) ...[
+          if (commerce.shortDescription != null ||
+              commerce.description != null) ...[
             Text(
               commerce.shortDescription ?? commerce.description!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.grey.shade600, height: 1.4, fontSize: 12),
+              style: TextStyle(
+                color: Colors.grey.shade600,
+                height: 1.4,
+                fontSize: 12,
+              ),
             ),
             const Gap(12),
           ],
@@ -313,45 +368,78 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
             ),
             child: Column(
               children: [
-                _buildInfoRow(Icons.access_time_rounded, 'Horario', schedule, theme),
+                _buildInfoRow(
+                  Icons.access_time_rounded,
+                  'Horario',
+                  schedule,
+                  theme,
+                ),
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Divider(height: 1, thickness: 0.5),
                 ),
-                _buildInfoRow(Icons.location_on_rounded, 'Dirección', commerce.address ?? 'Dirección no disponible', theme),
+                _buildInfoRow(
+                  Icons.location_on_rounded,
+                  'Dirección',
+                  commerce.address ?? 'Dirección no disponible',
+                  theme,
+                ),
               ],
             ),
           ),
           const Gap(12),
-          // Action Icons Row
+          // Action Icons Row - Redesigned to fit 5 items
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              _buildCircleAction(
-                icon: Icons.redeem_rounded,
-                color: brandColor,
-                onTap: () => _scrollToRewards(),
-                label: 'Premios',
-              ),
-              const Gap(16),
               _buildCircleAction(
                 icon: Icons.auto_awesome_rounded,
                 color: Colors.deepPurpleAccent,
                 onTap: () => _showLoyaltyRoadmap(context, theme, commerce),
                 label: 'Nivel',
               ),
-              if (commerce.phone != null) ...[
-                const Gap(16),
-                _buildCircleAction(
-                  icon: Icons.phone_rounded,
-                  color: Colors.green.shade600,
-                  onTap: () async {
-                    final uri = Uri.parse('tel:${commerce.phone}');
-                    if (await canLaunchUrl(uri)) await launchUrl(uri);
-                  },
-                  label: 'Llamar',
+              _buildCircleAction(
+                icon: Icons.map_rounded,
+                color: Colors.blue.shade600,
+                onTap: () => _openMap(context, commerce),
+                label: 'Mapa',
+              ),
+              _buildCircleAction(
+                icon: Icons.camera_alt_rounded,
+                color: const Color(0xFFE1306C),
+                onTap: () => _launchURL(
+                  context,
+                  commerce.instagramUrl ?? '',
+                  isInstagram: true,
                 ),
-              ],
+                label: 'Insta',
+              ),
+              _buildCircleAction(
+                icon: Icons.language_rounded,
+                color: Colors.blue.shade600,
+                onTap: () => _launchURL(context, commerce.websiteUrl ?? ''),
+                label: 'Web',
+              ),
+              _buildCircleAction(
+                icon: Icons.restaurant_menu_rounded,
+                color: brandColor,
+                onTap: () {
+                  if (commerce.menuUrl != null) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => PdfViewerScreen(
+                          url: commerce.menuUrl!,
+                          title: 'Carta - ${commerce.name}',
+                        ),
+                      ),
+                    );
+                  } else {
+                    _showNotAvailable(context, 'Menú no disponible');
+                  }
+                },
+                label: 'Carta',
+              ),
             ],
           ),
         ],
@@ -359,7 +447,91 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
     );
   }
 
-  Widget _buildInfoRow(IconData icon, String label, String value, ThemeData theme) {
+  void _openMap(BuildContext context, Commerce commerce) async {
+    final hasLocation = commerce.latitude != null && commerce.longitude != null;
+
+    if (hasLocation) {
+      // Use internal map
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => CommerceMapScreen(
+            commerceName: commerce.name,
+            latitude: commerce.latitude!,
+            longitude: commerce.longitude!,
+          ),
+        ),
+      );
+    } else if (commerce.address != null &&
+        commerce.address!.trim().isNotEmpty) {
+      // Logic for address based search (FIX)
+      final encodedAddress = Uri.encodeComponent(commerce.address!.trim());
+      final googleMapsUrl = Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=$encodedAddress',
+      );
+      final appleMapsUrl = Uri.parse(
+        'https://maps.apple.com/?q=$encodedAddress',
+      );
+
+      if (await canLaunchUrl(googleMapsUrl)) {
+        await launchUrl(googleMapsUrl, mode: LaunchMode.externalApplication);
+      } else if (await canLaunchUrl(appleMapsUrl)) {
+        await launchUrl(appleMapsUrl, mode: LaunchMode.externalApplication);
+      } else {
+        if (context.mounted)
+          _showNotAvailable(context, 'No se pudo abrir el mapa');
+      }
+    } else {
+      _showNotAvailable(context, 'Ubicación no configurada');
+    }
+  }
+
+  Future<void> _launchURL(
+    BuildContext context,
+    String url, {
+    bool isInstagram = false,
+  }) async {
+    String finalUrl = url.trim();
+    if (finalUrl.isEmpty) return;
+
+    if (isInstagram &&
+        !finalUrl.contains('/') &&
+        !finalUrl.startsWith('http')) {
+      // It's likely just a handle like 'mybusiness' or '@mybusiness'
+      final handle = finalUrl.startsWith('@')
+          ? finalUrl.substring(1)
+          : finalUrl;
+      finalUrl = 'https://instagram.com/$handle';
+    } else if (!finalUrl.startsWith('http')) {
+      finalUrl = 'https://$finalUrl';
+    }
+
+    try {
+      final uri = Uri.parse(finalUrl);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        throw 'No se pudo abrir el enlace';
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al abrir: $finalUrl'),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildInfoRow(
+    IconData icon,
+    String label,
+    String value,
+    ThemeData theme,
+  ) {
     return Row(
       children: [
         Icon(icon, size: 14, color: Colors.grey.shade400),
@@ -367,11 +539,21 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
         Expanded(
           child: Row(
             children: [
-              Text('$label: ', style: TextStyle(color: Colors.grey.shade500, fontSize: 10, fontWeight: FontWeight.bold)),
+              Text(
+                '$label: ',
+                style: TextStyle(
+                  color: Colors.grey.shade500,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               Expanded(
                 child: Text(
-                  value, 
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11),
+                  value,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 11,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -399,20 +581,20 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
             onTap: onTap,
             customBorder: const CircleBorder(),
             child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Icon(icon, size: 22, color: color),
+              padding: const EdgeInsets.all(10), // Reduced from 12
+              child: Icon(icon, size: 20, color: color), // Reduced from 22
             ),
           ),
         ),
         if (label != null) ...[
-          const Gap(6),
+          const Gap(4), // Reduced from 6
           Text(
             label,
             style: TextStyle(
               color: color.withAlpha(200),
-              fontSize: 10,
+              fontSize: 9, // Reduced from 10
               fontWeight: FontWeight.w900,
-              letterSpacing: 0.5,
+              letterSpacing: 0.1,
             ),
           ),
         ],
@@ -420,17 +602,12 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
     );
   }
 
-  void _scrollToRewards() {
-    if (_rewardsKey.currentContext != null) {
-      Scrollable.ensureVisible(
-        _rewardsKey.currentContext!,
-        duration: const Duration(milliseconds: 600),
-        curve: Curves.easeInOut,
-      );
-    }
-  }
 
-  void _showLoyaltyRoadmap(BuildContext context, ThemeData theme, Commerce commerce) {
+  void _showLoyaltyRoadmap(
+    BuildContext context,
+    ThemeData theme,
+    Commerce commerce,
+  ) {
     final progress = commerce.userProgress;
     final currentTier = progress?.currentTier ?? CommerceTier.bronze;
     final gamification = commerce.gamificationSettings;
@@ -478,13 +655,20 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                 ),
               ),
               const Gap(32),
-              
+
               ...CommerceTier.values.map((tier) {
-                final configuredBenefits = gamification.tierBenefits[tier.value];
-                final benefitList = configuredBenefits != null && configuredBenefits.trim().isNotEmpty
-                    ? configuredBenefits.trim().split('\n').where((s) => s.trim().isNotEmpty).toList()
+                final configuredBenefits =
+                    gamification.tierBenefits[tier.value];
+                final benefitList =
+                    configuredBenefits != null &&
+                        configuredBenefits.trim().isNotEmpty
+                    ? configuredBenefits
+                          .trim()
+                          .split('\n')
+                          .where((s) => s.trim().isNotEmpty)
+                          .toList()
                     : tier.getFallbackBenefits();
-                
+
                 final color = switch (tier) {
                   CommerceTier.bronze => Colors.brown.shade400,
                   CommerceTier.silver => Colors.blueGrey.shade300,
@@ -510,12 +694,16 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                   isUnlocked: (progress?.totalExp ?? 0) >= expRequired,
                 );
               }),
-              
+
               const Gap(32),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.info_outline_rounded, size: 14, color: Colors.grey),
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 14,
+                    color: Colors.grey,
+                  ),
                   const Gap(6),
                   Text(
                     'Cada 1 Sello sumas ${gamification.rewardPerStamp} EXP',
@@ -536,16 +724,29 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
   }
 
   Widget _buildTierGuideItem(
-    BuildContext context, ThemeData theme, 
-    {required CommerceTier tier, required Color color, required int expRequired, required List<String> benefits, bool isCurrent = false, bool isUnlocked = false}
-  ) {
+    BuildContext context,
+    ThemeData theme, {
+    required CommerceTier tier,
+    required Color color,
+    required int expRequired,
+    required List<String> benefits,
+    bool isCurrent = false,
+    bool isUnlocked = false,
+  }) {
     return Container(
       margin: const EdgeInsets.only(bottom: 24),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: isCurrent ? color.withAlpha(20) : theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: isCurrent ? color : (isUnlocked ? color.withAlpha(50) : theme.dividerColor.withAlpha(30)), width: isCurrent ? 2 : 1),
+        border: Border.all(
+          color: isCurrent
+              ? color
+              : (isUnlocked
+                    ? color.withAlpha(50)
+                    : theme.dividerColor.withAlpha(30)),
+          width: isCurrent ? 2 : 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -556,35 +757,77 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
               _TierBadge(tier: tier, color: color),
               if (isCurrent)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
-                  child: const Text('NIVEL ACTUAL', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'NIVEL ACTUAL',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 )
               else if (!isUnlocked)
-                Text('${expRequired} EXP neces.', style: TextStyle(color: Colors.grey.shade400, fontSize: 10, fontWeight: FontWeight.bold)),
+                Text(
+                  '$expRequired EXP neces.',
+                  style: TextStyle(
+                    color: Colors.grey.shade400,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
             ],
           ),
           const Gap(16),
-          ...benefits.map((b) => Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              children: [
-                Icon(Icons.check_circle_outline_rounded, size: 14, color: isUnlocked || isCurrent ? color : Colors.grey.shade300),
-                const Gap(8),
-                Expanded(child: Text(b, style: TextStyle(fontSize: 12, color: isUnlocked || isCurrent ? Colors.black87 : Colors.grey.shade400))),
-              ],
+          ...benefits.map(
+            (b) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 14,
+                    color: isUnlocked || isCurrent
+                        ? color
+                        : Colors.grey.shade300,
+                  ),
+                  const Gap(8),
+                  Expanded(
+                    child: Text(
+                      b,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isUnlocked || isCurrent
+                            ? Colors.black87
+                            : Colors.grey.shade400,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          )),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildVisualTierProgress(BuildContext context, ThemeData theme, Commerce commerce) {
+  Widget _buildVisualTierProgress(
+    BuildContext context,
+    ThemeData theme,
+    Commerce commerce,
+  ) {
     final progress = commerce.userProgress;
     final currentTier = progress?.currentTier ?? CommerceTier.bronze;
     final exp = progress?.totalExp ?? 0;
-    
+
     // Tier-specific UI data
     final tierColor = switch (currentTier) {
       CommerceTier.bronze => Colors.brown.shade400,
@@ -607,7 +850,9 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
       _ => 0,
     };
 
-    final progressPercent = nextTier != null ? (exp / nextExpNeeded).clamp(0.0, 1.0) : 1.0;
+    final progressPercent = nextTier != null
+        ? (exp / nextExpNeeded).clamp(0.0, 1.0)
+        : 1.0;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -619,7 +864,9 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
             children: [
               Text(
                 'Tu Nivel en ${commerce.name}',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               _TierBadge(tier: currentTier, color: tierColor),
             ],
@@ -640,12 +887,20 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                   children: [
                     Text(
                       currentTier.label,
-                      style: TextStyle(color: tierColor, fontWeight: FontWeight.w900, fontSize: 13),
+                      style: TextStyle(
+                        color: tierColor,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                      ),
                     ),
                     if (nextTier != null)
                       Text(
                         'Faltan ${nextExpNeeded - exp} EXP',
-                        style: TextStyle(color: tierColor.withAlpha(180), fontSize: 11, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: tierColor.withAlpha(180),
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                   ],
                 ),
@@ -667,119 +922,13 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
     );
   }
 
-  Widget _buildQuickActions(BuildContext context, ThemeData theme, Commerce commerce) {
-    final brandColor = _parseBrandColor(commerce, theme);
-    final hasLocation = commerce.latitude != null && commerce.longitude != null;
-    final hasMenu = commerce.menuUrl != null;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        _ActionButton(
-          icon: Icons.phone_in_talk_rounded,
-          label: 'Llamar',
-          onTap: () async {
-            if (commerce.phone != null) {
-              final url = Uri.parse('tel:${commerce.phone}');
-              await launchUrl(url);
-            } else {
-              _showNotAvailable(context, 'Teléfono no disponible');
-            }
-          },
-          color: commerce.phone != null ? Colors.green.shade600 : Colors.grey.shade400,
-        ),
-        _ActionButton(
-          icon: Icons.map_rounded,
-          label: 'Cómo llegar',
-          onTap: () {
-            if (hasLocation) {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => CommerceMapScreen(
-                    commerceName: commerce.name,
-                    latitude: commerce.latitude!,
-                    longitude: commerce.longitude!,
-                  ),
-                ),
-              );
-            } else {
-              _showNotAvailable(context, 'Ubicación no configurada');
-            }
-          },
-          color: hasLocation ? Colors.blue.shade600 : Colors.grey.shade400,
-        ),
-        _ActionButton(
-          icon: Icons.restaurant_menu_rounded,
-          label: 'Carta/Menú',
-          onTap: () {
-            if (hasMenu) {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => PdfViewerScreen(
-                    url: commerce.menuUrl!,
-                    title: 'Carta - ${commerce.name}',
-                  ),
-                ),
-              );
-            } else {
-              _showNotAvailable(context, 'Menú no cargado');
-            }
-          },
-          color: hasMenu ? brandColor : Colors.grey.shade400,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSocialLinks(BuildContext context, ThemeData theme, Commerce commerce) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4.0),
-          child: Text(
-            'Contacto y Redes',
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            if (commerce.instagramUrl != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: InkWell(
-                  onTap: () => launchUrl(Uri.parse(commerce.instagramUrl!)),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.camera_alt_outlined, color: Color(0xFFE1306C), size: 32),
-                      const SizedBox(height: 4),
-                      Text('Instagram', style: theme.textTheme.labelSmall),
-                    ],
-                  ),
-                ),
-              ),
-            if (commerce.websiteUrl != null)
-              InkWell(
-                onTap: () => launchUrl(Uri.parse(commerce.websiteUrl!)),
-                child: Column(
-                  children: [
-                    const Icon(Icons.language_rounded, color: Colors.blue, size: 32),
-                    const SizedBox(height: 4),
-                    Text('Web', style: theme.textTheme.labelSmall),
-                  ],
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 24),
-      ],
-    );
-  }
-
-  Widget _buildPremiumRewardsCatalog(BuildContext context, ThemeData theme, LoyaltyProgram program, WidgetRef ref, Commerce commerce) {
+  Widget _buildPremiumRewardsCatalog(
+    BuildContext context,
+    ThemeData theme,
+    LoyaltyProgram program,
+    WidgetRef ref,
+    Commerce commerce,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -788,19 +937,25 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
           children: [
             Text(
               'Recompensas Premium',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w900,
+              ),
             ),
             Text(
               '${program.rewards.length} disponibles',
-              style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
             ),
           ],
         ),
         const Gap(16),
         ...program.rewards.map((reward) {
-          final isLocked = (commerce.userProgress?.totalExp ?? 0) < reward.pointsCost;
-          final progress = (commerce.userProgress?.totalExp ?? 0) / reward.pointsCost;
-          
+          final isLocked =
+              (commerce.userProgress?.totalExp ?? 0) < reward.pointsCost;
+          final progress =
+              (commerce.userProgress?.totalExp ?? 0) / reward.pointsCost;
+
           return Container(
             margin: const EdgeInsets.only(bottom: 16),
             padding: const EdgeInsets.all(16),
@@ -809,7 +964,11 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: theme.dividerColor.withAlpha(40)),
               boxShadow: [
-                BoxShadow(color: Colors.black.withAlpha(10), blurRadius: 10, offset: const Offset(0, 4)),
+                BoxShadow(
+                  color: Colors.black.withAlpha(10),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
               ],
             ),
             child: Row(
@@ -817,11 +976,14 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: (isLocked ? Colors.grey : theme.colorScheme.primary).withAlpha(15),
+                    color: (isLocked ? Colors.grey : theme.colorScheme.primary)
+                        .withAlpha(15),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Icon(
-                    isLocked ? Icons.lock_outline_rounded : Icons.redeem_rounded,
+                    isLocked
+                        ? Icons.lock_outline_rounded
+                        : Icons.redeem_rounded,
                     color: isLocked ? Colors.grey : theme.colorScheme.primary,
                     size: 24,
                   ),
@@ -836,14 +998,18 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                         style: TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 14,
-                          color: isLocked ? Colors.grey.shade700 : Colors.black87,
+                          color: isLocked
+                              ? Colors.grey.shade700
+                              : Colors.black87,
                         ),
                       ),
                       const Gap(4),
                       Text(
                         '${reward.pointsCost} EXP',
                         style: TextStyle(
-                          color: isLocked ? Colors.grey : theme.colorScheme.primary,
+                          color: isLocked
+                              ? Colors.grey
+                              : theme.colorScheme.primary,
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -856,7 +1022,9 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                             value: progress.clamp(0.0, 1.0),
                             minHeight: 4,
                             backgroundColor: Colors.grey.shade100,
-                            valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary.withAlpha(100)),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              theme.colorScheme.primary.withAlpha(100),
+                            ),
                           ),
                         ),
                       ],
@@ -865,7 +1033,11 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                 ),
                 const Gap(16),
                 if (!isLocked)
-                  Icon(Icons.arrow_forward_ios_rounded, size: 14, color: theme.colorScheme.primary.withAlpha(150)),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 14,
+                    color: theme.colorScheme.primary.withAlpha(150),
+                  ),
               ],
             ),
           );
@@ -874,17 +1046,25 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
     );
   }
 
-  Widget _buildActivityHistory(BuildContext context, ThemeData theme, Commerce commerce) {
+  Widget _buildActivityHistory(
+    BuildContext context,
+    ThemeData theme,
+    Commerce commerce,
+  ) {
     return Consumer(
       builder: (context, ref, _) {
-        final transactionsAsync = ref.watch(clientCommerceTransactionsProvider(commerce.id));
+        final transactionsAsync = ref.watch(
+          clientCommerceTransactionsProvider(commerce.id),
+        );
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Historial de Actividad',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w900,
+              ),
             ),
             const Gap(16),
             Container(
@@ -915,18 +1095,28 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                           leading: Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: (isEarn ? Colors.green : Colors.orange).withAlpha(20),
+                              color: (isEarn ? Colors.green : Colors.orange)
+                                  .withAlpha(20),
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
-                              isEarn ? Icons.add_circle_outline_rounded : Icons.redeem_rounded,
+                              isEarn
+                                  ? Icons.add_circle_outline_rounded
+                                  : Icons.redeem_rounded,
                               size: 18,
                               color: isEarn ? Colors.green : Colors.orange,
                             ),
                           ),
                           title: Text(
-                            tx.description.isNotEmpty ? tx.description : (isEarn ? 'Sello obtenido' : 'Canje realizado'),
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            tx.description.isNotEmpty
+                                ? tx.description
+                                : (isEarn
+                                      ? 'Sello obtenido'
+                                      : 'Canje realizado'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
                           ),
                           subtitle: Text(
                             '${tx.timestamp.day}/${tx.timestamp.month}/${tx.timestamp.year}',
@@ -948,10 +1138,15 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: TextButton(
-                            onPressed: () => setState(() => _historyLimit += 10),
+                            onPressed: () =>
+                                setState(() => _historyLimit += 10),
                             child: Text(
                               'MOSTRAR 10 MÁS',
-                              style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.primary, fontSize: 11),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.primary,
+                                fontSize: 11,
+                              ),
                             ),
                           ),
                         ),
@@ -994,38 +1189,10 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Color color;
-
-  const _ActionButton({required this.icon, required this.label, required this.onTap, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-        child: Column(
-          children: [
-            Icon(icon, color: color, size: 28),
-            const SizedBox(height: 4),
-            Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _TierBadge extends StatelessWidget {
+  const _TierBadge({required this.tier, required this.color});
   final CommerceTier tier;
   final Color color;
-
-  const _TierBadge({required this.tier, required this.color});
 
   @override
   Widget build(BuildContext context) {

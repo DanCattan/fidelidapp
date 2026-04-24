@@ -43,19 +43,31 @@ Future<void> mainCommon(AppEnvironment environment) async {
   EnvConfig.initialize(environment);
 
   AppLogger.init(environment);
+  debugPrint('--- BOOTSTRAP: Starting FidelidApp [$environment] ---');
   AppLogger.i('Bootstrap', 'Starting FidelidApp [$environment]');
 
   // Initialize Firebase with options matched to the current flavor.
+  debugPrint('--- BOOTSTRAP: Initializing Firebase... ---');
+  AppLogger.i('Bootstrap', 'Initializing Firebase...');
   await Firebase.initializeApp(options: EnvConfig.current.firebaseOptions);
+  debugPrint('--- BOOTSTRAP: Firebase Initialized ---');
+  AppLogger.i('Bootstrap', 'Firebase initialized.');
 
   // Connect to Local Emulators if configured for this environment
   if (EnvConfig.current.useEmulators) {
     // Get host from config, default to localhost for desktop/web or 10.0.2.2 for Android emulator
+    // ──────── DEVELOPER CONFIG ────────
+    // Change this to your local machine IP if testing on a PHYSICAL device on the same Wi-Fi.
+    const localMachineIp = '192.168.1.87'; 
+
+    const localhost = '127.0.0.1';
+
     final host =
         EnvConfig.current.firestoreEmulatorHost?.split(':').first ??
-        (defaultTargetPlatform == TargetPlatform.android
-            ? '10.0.2.2'
-            : '127.0.0.1');
+        (kIsWeb 
+            ? localhost 
+            : localMachineIp); // Use physical IP by default for mobile to support real devices
+    // ──────────────────────────────────
 
     try {
       // IMPORTANT: Local persistence can cause "unavailable" errors when connecting to emulators 
@@ -67,7 +79,7 @@ Future<void> mainCommon(AppEnvironment environment) async {
 
       FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
       await FirebaseAuth.instance.useAuthEmulator(host, 9099);
-      FirebaseFunctions.instance.useFunctionsEmulator(host, 5001);
+      FirebaseFunctions.instanceFor(region: 'us-central1').useFunctionsEmulator(host, 5001);
       await FirebaseStorage.instance.useStorageEmulator(host, 9199);
       
       AppLogger.i(
@@ -81,33 +93,46 @@ Future<void> mainCommon(AppEnvironment environment) async {
 
   // ─── App Check ────────────────────────────────────────────────────────────
   // App Check prevents unauthorized clients from accessing Firebase resources.
-  // We activate it for all environments. In non-prod environments (DEV/STAGING), 
-  // we use the 'debug' provider to allow testing on emulators and physical devices 
-  // with a debug token. In PROD, we use Play Integrity/App Attest for maximum security.
-  await FirebaseAppCheck.instance.activate(
-    androidProvider: environment == AppEnvironment.prod
-        ? AndroidProvider.playIntegrity
-        : AndroidProvider.debug,
-    appleProvider: environment == AppEnvironment.prod
-        ? AppleProvider.deviceCheck
-        : AppleProvider.debug,
-    webProvider: ReCaptchaV3Provider(
-      EnvConfig.current.recaptchaSiteKey,
-    ),
-  );
+  // In non-prod environments (DEV/STAGING), we use the 'debug' provider.
+  // In PROD, we use Play Integrity/App Attest for maximum security.
+  // IMPORTANT: We completely skip activating App Check when using local Emulators
+  // to avoid "1 out of 2 tasks failed" execution bugs during rapid development.
+  if (!EnvConfig.current.useEmulators) {
+    debugPrint('--- BOOTSTRAP: Activating App Check... ---');
+    await FirebaseAppCheck.instance.activate(
+      androidProvider: environment == AppEnvironment.prod
+          ? AndroidProvider.playIntegrity
+          : AndroidProvider.debug,
+      appleProvider: environment == AppEnvironment.prod
+          ? AppleProvider.deviceCheck
+          : AppleProvider.debug,
+      webProvider: ReCaptchaV3Provider(
+        EnvConfig.current.recaptchaSiteKey,
+      ),
+    );
+    debugPrint('--- BOOTSTRAP: App Check Activated ---');
+  } else {
+    debugPrint('--- BOOTSTRAP: App Check Skipped (Local Emulators) ---');
+  }
 
-  // ─── Dependency Injection ─────────────────────────────────────────────────
   // All services, repositories and use cases are registered here.
   // The rest of the app only ever asks GetIt for what it needs.
+  debugPrint('--- BOOTSTRAP: Configuring dependencies... ---');
+  AppLogger.i('Bootstrap', 'Configuring dependencies...');
   await configureDependencies(environment);
+  debugPrint('--- BOOTSTRAP: Dependencies Configured ---');
+  AppLogger.i('Bootstrap', 'Dependencies configured.');
 
   // Initialize Notifications & Geofencing
+  AppLogger.i('Bootstrap', 'Initializing services...');
   try {
     final notificationService = getIt<NotificationService>();
     await notificationService.initialize();
+    AppLogger.i('Bootstrap', 'Notifications initialized.');
     
     final geofenceService = getIt<GeofenceService>();
     await geofenceService.startMonitoring();
+    AppLogger.i('Bootstrap', 'Geofencing initialized.');
   } catch (e) {
     AppLogger.e('Bootstrap', 'Failed to initialize Notification/Geofence services: $e');
   }
@@ -118,9 +143,12 @@ Future<void> mainCommon(AppEnvironment environment) async {
     DeviceOrientation.portraitDown,
   ]);
 
+  debugPrint('--- BOOTSTRAP: Calling runApp... ---');
+  AppLogger.i('Bootstrap', 'All services initialized. Running FidelidApp...');
   runApp(
     // ProviderScope is the root of Riverpod's state container.
     // All providers are scoped here — no global state outside this tree.
     const ProviderScope(child: FidelidApp()),
   );
+  debugPrint('--- BOOTSTRAP: runApp Called ---');
 }

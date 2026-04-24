@@ -209,36 +209,11 @@ class AnimationObserver extends _$AnimationObserver {
 
       if (latest.type == TransactionType.earn) {
         ref.read(animationTriggerProvider.notifier).triggerStamp();
-
-        // Trigger Notification for purchase (stamp earned)
-        ref.read(clientNotificationsProvider.notifier).addNotification(
-          title: '¡Sello Acumulado!',
-          body: 'Has recibido un nuevo sello en: ${latest.description}',
-          type: NotificationType.global, // Or specific type
-          relatedId: latest.id,
-        );
       } else if (latest.type == TransactionType.redeem) {
         ref.read(animationTriggerProvider.notifier).triggerReward();
-
-        // Trigger Notification for redemption
-        ref
-            .read(clientNotificationsProvider.notifier)
-            .addNotification(
-              title: '¡Premio Canjeado!',
-              body: 'Has canjeado con éxito: ${latest.description}',
-              type: NotificationType.reward,
-              relatedId: latest.id,
-            );
       } else if (latest.type == TransactionType.surprise) {
-        // Surprise Gift handling
-        ref.read(animationTriggerProvider.notifier).triggerReward(); // Reuse reward animation or create new one
-
-        ref.read(clientNotificationsProvider.notifier).addNotification(
-          title: '🎁 ¡Regalo Sorpresa!',
-          body: 'Has recibido un regalo: ${latest.description}',
-          type: NotificationType.surprise,
-          relatedId: latest.id,
-        );
+        // Surprise Gift handling UI animation only
+        ref.read(animationTriggerProvider.notifier).triggerReward(); 
       } else if (latest.type == TransactionType.donation) {
         // Donation handling
         ref.read(clientNotificationsProvider.notifier).addNotification(
@@ -265,14 +240,14 @@ class AnimationObserver extends _$AnimationObserver {
       if (_lastGlobalTier != null && _lastGlobalTier != currentTier) {
         ref
             .read(animationTriggerProvider.notifier)
-            .triggerLevelUp('Global: $currentTier');
+            .triggerLevelUp('Global: ${client.tier.label}');
 
         // Trigger Notification
         ref
             .read(clientNotificationsProvider.notifier)
             .addNotification(
               title: '¡Subida de Nivel Global!',
-              body: 'Ahora eres rango $currentTier',
+              body: 'Ahora eres rango ${client.tier.label}',
               type: NotificationType.levelUpGlobal,
             );
 
@@ -292,16 +267,6 @@ class AnimationObserver extends _$AnimationObserver {
           ref
               .read(animationTriggerProvider.notifier)
               .triggerLevelUp('Local: $currentTier');
-
-          // Trigger Notification
-          ref
-              .read(clientNotificationsProvider.notifier)
-              .addNotification(
-                title: '¡Nuevo Nivel en Comercio!',
-                body: 'Has subido a nivel $currentTier en el local.',
-                type: NotificationType.levelUpLocal,
-                relatedId: p.commerceId,
-              );
 
           _evaluateAchievements();
         }

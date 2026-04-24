@@ -3,14 +3,14 @@ import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:fidelidapp/core/utils/url_utils.dart';
 
 class PdfViewerScreen extends StatelessWidget {
-  final String title;
-  final String url;
 
   const PdfViewerScreen({
     super.key,
     required this.title,
     required this.url,
   });
+  final String title;
+  final String url;
 
   @override
   Widget build(BuildContext context) {

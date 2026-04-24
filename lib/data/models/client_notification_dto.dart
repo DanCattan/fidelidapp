@@ -1,4 +1,5 @@
 // lib/data/models/client_notification_dto.dart
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fidelidapp/domain/entities/client_notification.dart';
 import 'package:json_annotation/json_annotation.dart';
 
@@ -6,8 +7,14 @@ part 'client_notification_dto.g.dart';
 
 @JsonSerializable()
 class ClientNotificationDto {
-  factory ClientNotificationDto.fromJson(Map<String, dynamic> json) =>
-      _$ClientNotificationDtoFromJson(json);
+  factory ClientNotificationDto.fromJson(Map<String, dynamic> json) {
+    if (json['created_at'] is Timestamp) {
+      json['created_at'] = (json['created_at'] as Timestamp).toDate().toIso8601String();
+    } else if (json['created_at'] == null) {
+      json['created_at'] = DateTime.now().toIso8601String();
+    }
+    return _$ClientNotificationDtoFromJson(json);
+  }
 
   const ClientNotificationDto({
     required this.id,

@@ -76,24 +76,24 @@ class _GlobalLevelCardState extends State<GlobalLevelCard>
     }
 
     final tierColors = {
-      'novato': [const Color(0xFF78909C), const Color(0xFF546E7A)],
-      'explorador': [const Color(0xFF26A69A), const Color(0xFF00695C)],
-      'oro': [const Color(0xFFFFB300), const Color(0xFFE65100)],
-      'platino': [const Color(0xFF00BCD4), const Color(0xFF006064)],
-      'diamante': [const Color(0xFF9C27B0), const Color(0xFF311B92)],
-      'leyenda': [const Color(0xFFFF6F00), const Color(0xFFB71C1C)],
+      'bronze': [const Color(0xFF78909C), const Color(0xFF546E7A)],
+      'silver': [const Color(0xFF26A69A), const Color(0xFF00695C)],
+      'gold': [const Color(0xFFFFB300), const Color(0xFFE65100)],
+      'platinum': [const Color(0xFF00BCD4), const Color(0xFF006064)],
+      'diamond': [const Color(0xFF9C27B0), const Color(0xFF311B92)],
+      'legend': [const Color(0xFFFF6F00), const Color(0xFFB71C1C)],
     };
 
     final colors = tierColors[currentTier.name] ??
         [const Color(0xFF78909C), const Color(0xFF546E7A)];
 
     final icon = switch (currentTier) {
-      ClientTier.leyenda => Icons.auto_awesome_rounded,
-      ClientTier.diamante => Icons.diamond_rounded,
-      ClientTier.platino => Icons.workspace_premium_rounded,
-      ClientTier.oro => Icons.emoji_events_rounded,
-      ClientTier.explorador => Icons.explore_rounded,
-      ClientTier.novato => Icons.person_outline_rounded,
+      ClientTier.legend => Icons.auto_awesome_rounded,
+      ClientTier.diamond => Icons.diamond_rounded,
+      ClientTier.platinum => Icons.workspace_premium_rounded,
+      ClientTier.gold => Icons.emoji_events_rounded,
+      ClientTier.silver => Icons.explore_rounded,
+      ClientTier.bronze => Icons.person_outline_rounded,
     };
 
     return AnimatedBuilder(
@@ -450,11 +450,6 @@ class _GlobalLevelCardState extends State<GlobalLevelCard>
 }
 
 class _Bubble {
-  double x; // 0.0 to 1.0
-  double y; // 0.0 to 1.0 (can go outside)
-  double size;
-  double speed;
-  double opacity;
 
   _Bubble({
     required this.x,
@@ -463,13 +458,18 @@ class _Bubble {
     required this.speed,
     required this.opacity,
   });
+  double x; // 0.0 to 1.0
+  double y; // 0.0 to 1.0 (can go outside)
+  double size;
+  double speed;
+  double opacity;
 }
 
 class _BubblesPainter extends CustomPainter {
-  final List<_Bubble> bubbles;
-  final Color color;
 
   _BubblesPainter({required this.bubbles, required this.color});
+  final List<_Bubble> bubbles;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {

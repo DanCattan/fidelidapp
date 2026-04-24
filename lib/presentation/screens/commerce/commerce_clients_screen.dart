@@ -4,6 +4,7 @@
 // with tier badges, loyalty metrics, and search + filter capabilities.
 // ─────────────────────────────────────────────────────────────────────────────
 import 'dart:math' as math;
+
 import 'package:fidelidapp/core/theme/app_colors.dart';
 import 'package:fidelidapp/domain/entities/client_tier.dart';
 import 'package:fidelidapp/domain/entities/loyalty_transaction.dart';
@@ -13,8 +14,8 @@ import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
 import 'package:fidelidapp/presentation/widgets/app_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:gap/gap.dart';
+import 'package:go_router/go_router.dart';
 
 // ── Enums for sorting/filtering ───────────────────────────────────────────────
 enum _SortBy { points, visits, lastSeen, redeems }
@@ -850,34 +851,34 @@ class _ClientCrmCardState extends State<_ClientCrmCard> {
 
   Color _tierColor(ClientTier tier) {
     switch (tier) {
-      case ClientTier.leyenda:
+      case ClientTier.legend:
         return const Color(0xFFFF6F00);
-      case ClientTier.diamante:
+      case ClientTier.diamond:
         return const Color(0xFF9C27B0);
-      case ClientTier.platino:
+      case ClientTier.platinum:
         return const Color(0xFF00BCD4);
-      case ClientTier.oro:
+      case ClientTier.gold:
         return const Color(0xFFFFB300);
-      case ClientTier.explorador:
+      case ClientTier.silver:
         return const Color(0xFF26A69A);
-      case ClientTier.novato:
+      case ClientTier.bronze:
         return const Color(0xFF78909C);
     }
   }
 
   IconData _tierIcon(ClientTier tier) {
     switch (tier) {
-      case ClientTier.leyenda:
+      case ClientTier.legend:
         return Icons.auto_awesome_rounded;
-      case ClientTier.diamante:
+      case ClientTier.diamond:
         return Icons.diamond_rounded;
-      case ClientTier.platino:
+      case ClientTier.platinum:
         return Icons.workspace_premium_rounded;
-      case ClientTier.oro:
+      case ClientTier.gold:
         return Icons.star_rounded;
-      case ClientTier.explorador:
+      case ClientTier.silver:
         return Icons.explore_rounded;
-      case ClientTier.novato:
+      case ClientTier.bronze:
         return Icons.person_outline_rounded;
     }
   }

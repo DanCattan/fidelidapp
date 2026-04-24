@@ -57,6 +57,7 @@ final class AuthRepositoryImpl implements IAuthRepository {
                     'Usuario',
                 role: UserRole.client,
                 createdAt: DateTime.now(),
+                hasCompletedOnboarding: true,
               );
             });
       });
@@ -98,6 +99,7 @@ final class AuthRepositoryImpl implements IAuthRepository {
             'Usuario',
         role: UserRole.client,
         createdAt: DateTime.now(),
+        hasCompletedOnboarding: true,
       ),
     );
   });
@@ -154,6 +156,7 @@ final class AuthRepositoryImpl implements IAuthRepository {
         displayName: displayName,
         role: role.value,
         createdAt: now,
+        hasCompletedOnboarding: false,
       );
 
       // Batch write: user doc + role-specific profile in one atomic op.
@@ -168,7 +171,7 @@ final class AuthRepositoryImpl implements IAuthRepository {
           'display_name': displayName,
           'email': email,
           'total_points': 0,
-          'tier': 'novato',
+          'tier': 'bronze',
           'joined_at': now,
         });
       } else if (role == UserRole.commerce) {
@@ -294,6 +297,7 @@ final class AuthRepositoryImpl implements IAuthRepository {
         displayName: displayName,
         role: UserRole.client.value,
         createdAt: now,
+        hasCompletedOnboarding: false,
       );
 
       final batch = _firestore.batch();
@@ -304,7 +308,7 @@ final class AuthRepositoryImpl implements IAuthRepository {
         'display_name': displayName,
         'email': user.email ?? '',
         'total_points': 0,
-        'tier': 'novato',
+        'tier': 'bronze',
         'joined_at': now,
       });
       await batch.commit();

@@ -12,7 +12,7 @@ import 'package:json_annotation/json_annotation.dart';
 part 'commerce_dto.g.dart';
 
 /// Firestore DTO for a document in the `commerces/` collection.
-@JsonSerializable()
+@JsonSerializable(explicitToJson: true)
 class CommerceDto {
   factory CommerceDto.fromJson(Map<String, dynamic> json) =>
       _$CommerceDtoFromJson(json);
@@ -103,14 +103,14 @@ class CommerceDto {
   @JsonKey(name: 'subscription_status')
   final String subscriptionStatus;
 
-  @JsonKey(name: 'subscription_tier', defaultValue: 'free')
+  @JsonKey(name: 'subscription_tier', defaultValue: 'lite')
   final String subscriptionTier;
 
   @JsonKey(name: 'subscription_expiry')
-  final String subscriptionExpiry;
+  final String? subscriptionExpiry;
 
   @JsonKey(name: 'created_at')
-  final String createdAt;
+  final String? createdAt;
 
   @JsonKey(name: 'logo_url')
   final String? logoUrl;
@@ -186,8 +186,8 @@ class CommerceDto {
     category: category,
     subscriptionStatus: SubscriptionStatus.fromString(subscriptionStatus),
     subscriptionTier: SubscriptionTier.fromString(subscriptionTier),
-    subscriptionExpiry: DateTime.parse(subscriptionExpiry),
-    createdAt: DateTime.parse(createdAt),
+    subscriptionExpiry: DateTime.tryParse(subscriptionExpiry ?? '') ?? DateTime.now().add(const Duration(days: 365)),
+    createdAt: DateTime.tryParse(createdAt ?? '') ?? DateTime.now(),
     logoUrl: logoUrl,
     description: description,
     city: city,

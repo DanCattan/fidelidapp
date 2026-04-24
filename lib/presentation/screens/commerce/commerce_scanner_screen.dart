@@ -114,17 +114,10 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
         await _awardPointsAutomatically(qrToken);
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Error: ${e.toString().replaceAll('Exception: ', '')}',
-            ),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+      ref.read(animationTriggerProvider.notifier).triggerError(
+        'Fallo de escaneo',
+        e.toString().replaceAll('Exception: ', ''),
+      );
     } finally {
       if (mounted) {
         setState(() => _isProcessing = false);
@@ -158,8 +151,9 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
     if (!mounted) return;
 
     res.fold(
-      (f) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(f.message), backgroundColor: Colors.red),
+      (f) => ref.read(animationTriggerProvider.notifier).triggerError(
+        'Error de puntos',
+        f.message,
       ),
       (res) async {
         _triggerSuccessOverlay();

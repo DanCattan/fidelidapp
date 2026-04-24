@@ -37,6 +37,7 @@ void main() {
     displayName: 'Test User',
     role: UserRole.client,
     createdAt: DateTime(2024, 1, 1),
+    hasCompletedOnboarding: true,
   );
 
   setUp(() {

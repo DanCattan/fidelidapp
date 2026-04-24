@@ -42,7 +42,8 @@ class MockCommerceData {
       ),
       likesCount: 154,
       totalCustomers: 890,
-      // ESCENARIO 1: Tarjeta a medio camino (Bronce). El usario es nivel inicial pero ya va en su 4to café.
+      instagramUrl: 'https://instagram.com/cafe.origen',
+      websiteUrl: 'https://cafeorigen.com',
       userProgress: const CommerceProgress(
         clientId: 'test_client_1',
         commerceId: 'com_scl_01',
@@ -81,7 +82,8 @@ class MockCommerceData {
       ),
       likesCount: 320,
       totalCustomers: 450,
-      // ESCENARIO 2: Completado listos para redimir premio (Tarjeta LLena). Alto tier.
+      instagramUrl: 'sushinikkei_cl', // Test handle format
+      websiteUrl: 'www.sushinikkei.cl', // Test missing scheme
       userProgress: const CommerceProgress(
         clientId: 'test_client_1',
         commerceId: 'com_scl_02',
@@ -98,7 +100,7 @@ class MockCommerceData {
       name: 'Gimnasio IronHouse',
       category: 'Salud y Deporte',
       subscriptionStatus: SubscriptionStatus.active,
-      subscriptionTier: SubscriptionTier.free,
+      subscriptionTier: SubscriptionTier.lite,
       subscriptionExpiry: DateTime.now().toUtc().add(const Duration(days: 180)),
       createdAt: DateTime.now().toUtc().subtract(const Duration(days: 90)),
       logoUrl:
@@ -135,7 +137,7 @@ class MockCommerceData {
       name: 'Heladería Artesanal Gelato',
       category: 'Heladería',
       subscriptionStatus: SubscriptionStatus.active,
-      subscriptionTier: SubscriptionTier.free,
+      subscriptionTier: SubscriptionTier.lite,
       subscriptionExpiry: DateTime.now().toUtc().add(const Duration(days: 365)),
       createdAt: DateTime.now().toUtc().subtract(const Duration(days: 40)),
       logoUrl:
@@ -163,7 +165,7 @@ class MockCommerceData {
       name: 'Boutique La Playa',
       category: 'Ropa',
       subscriptionStatus: SubscriptionStatus.active,
-      subscriptionTier: SubscriptionTier.free,
+      subscriptionTier: SubscriptionTier.lite,
       subscriptionExpiry: DateTime.now().toUtc().add(const Duration(days: 365)),
       createdAt: DateTime.now().toUtc().subtract(const Duration(days: 200)),
       logoUrl:

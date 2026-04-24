@@ -11,6 +11,15 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'commerce_notifications_notifier.g.dart';
 
+/// Helper to parse multiple date formats from Firestore.
+DateTime _parseDate(dynamic dateVal) {
+  if (dateVal == null) return DateTime.now();
+  if (dateVal is Timestamp) return dateVal.toDate();
+  if (dateVal is String) return DateTime.tryParse(dateVal) ?? DateTime.now();
+  if (dateVal is int) return DateTime.fromMillisecondsSinceEpoch(dateVal);
+  return DateTime.now();
+}
+
 /// Represents a single notification for the commerce owner.
 class CommerceNotification {
   const CommerceNotification({
@@ -30,9 +39,7 @@ class CommerceNotification {
       title: json['title'] as String? ?? '',
       body: json['body'] as String? ?? '',
       type: json['type'] as String? ?? 'earn',
-      createdAt: json['created_at'] != null
-          ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
-          : DateTime.now(),
+      createdAt: _parseDate(json['created_at']),
       isRead: json['is_read'] as bool? ?? false,
       clientId: json['client_id'] as String?,
       clientName: json['client_name'] as String?,

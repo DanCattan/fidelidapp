@@ -17,10 +17,16 @@
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
+import 'package:fidelidapp/domain/entities/user_role.dart';
+import 'package:fidelidapp/domain/use_cases/auth/sign_up_use_case.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fidelidapp/domain/entities/subscription_tier.dart' as sub;
+import 'package:fidelidapp/core/services/location_service.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 
@@ -85,6 +91,13 @@ class _RegisterCommerceScreenState
   int _currentStep = 0;
 
   // Step 1
+  final _authKey = GlobalKey<FormState>();
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  
+  bool _isSubmitting = false;
+  String? _errorMessage;
+  
   final _nameKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
@@ -110,8 +123,7 @@ class _RegisterCommerceScreenState
   TimeOfDay? _openTime;
   TimeOfDay? _closeTime;
 
-  bool _isSubmitting = false;
-  String? _errorMessage;
+  sub.SubscriptionTier _selectedTier = sub.SubscriptionTier.lite;
 
   bool get _isEditMode => widget.existingCommerce != null;
 
@@ -157,6 +169,7 @@ class _RegisterCommerceScreenState
           );
         }
       }
+      _selectedTier = c.subscriptionTier;
     }
     // Rebuild on changes for live preview
     _nameCtrl.addListener(() => setState(() {}));
@@ -168,6 +181,8 @@ class _RegisterCommerceScreenState
   @override
   void dispose() {
     _pageController.dispose();
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
     _nameCtrl.dispose();
     _descCtrl.dispose();
     _addressCtrl.dispose();
@@ -197,7 +212,12 @@ class _RegisterCommerceScreenState
   bool _validateCurrentStep() {
     switch (_currentStep) {
       case 0:
-        return _nameKey.currentState?.validate() ?? false;
+        bool authValid = true;
+        final user = ref.read(authProvider).asData?.value;
+        if (user == null) {
+          authValid = _authKey.currentState?.validate() ?? false;
+        }
+        return authValid && (_nameKey.currentState?.validate() ?? false);
       case 1:
         return _locationKey.currentState?.validate() ?? true;
       case 3:
@@ -238,9 +258,59 @@ class _RegisterCommerceScreenState
       final colorHex =
           '#${argb.toRadixString(16).substring(2).toUpperCase()}';
 
-      if (_isEditMode) {
+      final user = ref.read(authProvider).asData?.value;
+      String targetCommerceId = widget.existingCommerce?.id ?? '';
+      bool newlyCreated = false;
+
+      // 1. If not authenticated, we MUST sign up first
+      if (user == null) {
+        final email = _emailCtrl.text.trim();
+        final pwd = _passwordCtrl.text;
+        
+        if (email.isEmpty || pwd.isEmpty) {
+           setState(() {
+             _errorMessage = 'Paso 1 incompleto. Email y Contraseña requeridos.';
+             _isSubmitting = false;
+           });
+           return;
+        }
+
+        final authRes = await ref.read(authProvider.notifier).signUp(
+          SignUpParams(
+            email: email,
+            password: pwd,
+            displayName: _nameCtrl.text.trim(),
+            role: UserRole.commerce,
+          ),
+        );
+
+        if (authRes != null) {
+          result = authRes;
+        } else {
+          // After successful sign up, the state.value will be updated soon.
+          // We use the temporary UID until the stream catches up.
+          final newUid = FirebaseAuth.instance.currentUser?.uid;
+          if (newUid != null) {
+            targetCommerceId = newUid;
+            newlyCreated = true;
+          } else {
+            result = 'Error al obtener sesión tras registro.';
+          }
+        }
+        
+        if (result != null) {
+            setState(() { _errorMessage = result; _isSubmitting = false; });
+            return; // Exit early on auth error
+        }
+      } else {
+        targetCommerceId = widget.existingCommerce?.id ?? user.id;
+      }
+
+      // 2. Either update the existing/new dummy profile or create it if somehow missing.
+      // Since signUp creates a dummy commerce profile, we ALWAYS update after a new Auth.
+      if (_isEditMode || newlyCreated) {
         result = await ref.read(commerceProvider.notifier).updateCommerceProfile(
-          commerceId: widget.existingCommerce!.id,
+          commerceId: targetCommerceId,
           name: _nameCtrl.text.trim(),
           category: _selectedCategory,
           description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
@@ -260,11 +330,13 @@ class _RegisterCommerceScreenState
               ? '${_closeTime!.hour.toString().padLeft(2, '0')}:${_closeTime!.minute.toString().padLeft(2, '0')}'
               : null,
           brandColor: colorHex,
+          subscriptionTier: _selectedTier,
         );
       } else {
         result = await ref.read(commerceProvider.notifier).createCommerce(
           name: _nameCtrl.text.trim(),
           category: _selectedCategory,
+          subscriptionTier: _selectedTier,
           description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
           address: _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
           city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
@@ -312,7 +384,15 @@ class _RegisterCommerceScreenState
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       );
-      context.pop();
+      if (!_isEditMode) {
+        await ref.read(authProvider.notifier).completeOnboarding();
+      }
+      if (!mounted) return;
+      if (context.canPop()) {
+         context.pop();
+      } else {
+         context.go('/home');
+      }
     } else {
       setState(() => _errorMessage = result);
     }
@@ -324,28 +404,8 @@ class _RegisterCommerceScreenState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final user = ref.watch(authProvider).value;
 
-    // Role guard
-    final user = ref.watch(authProvider).asData?.value;
-    if (user != null && !user.isCommerce) {
-      return Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.lock_rounded, size: 64, color: cs.error),
-              const Gap(16),
-              Text('Solo cuentas de comercio pueden\nagregar locales.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium),
-              const Gap(24),
-              FilledButton(
-                  onPressed: () => context.pop(), child: const Text('Volver')),
-            ],
-          ),
-        ),
-      );
-    }
 
     return Scaffold(
       appBar: AppBar(
@@ -373,11 +433,17 @@ class _RegisterCommerceScreenState
               children: [
                 _StepIdentity(
                   formKey: _nameKey,
+                  authKey: _authKey,
+                  needsAuth: user == null,
+                  emailCtrl: _emailCtrl,
+                  passwordCtrl: _passwordCtrl,
                   nameCtrl: _nameCtrl,
                   descCtrl: _descCtrl,
                   selectedCategory: _selectedCategory,
                   onCategoryChanged: (v) =>
                       setState(() => _selectedCategory = v),
+                  selectedTier: _selectedTier,
+                  onTierChanged: (v) => setState(() => _selectedTier = v),
                 ),
                 _StepLocation(
                   formKey: _locationKey,
@@ -666,31 +732,95 @@ class _LivePreviewCard extends StatelessWidget {
 class _StepIdentity extends StatelessWidget {
   const _StepIdentity({
     required this.formKey,
+    required this.authKey,
+    required this.needsAuth,
+    required this.emailCtrl,
+    required this.passwordCtrl,
     required this.nameCtrl,
     required this.descCtrl,
     required this.selectedCategory,
     required this.onCategoryChanged,
+    required this.selectedTier,
+    required this.onTierChanged,
   });
 
   final GlobalKey<FormState> formKey;
+  final GlobalKey<FormState> authKey;
+  final bool needsAuth;
+  final TextEditingController emailCtrl;
+  final TextEditingController passwordCtrl;
   final TextEditingController nameCtrl;
   final TextEditingController descCtrl;
   final String selectedCategory;
   final ValueChanged<String> onCategoryChanged;
+  final sub.SubscriptionTier selectedTier;
+  final ValueChanged<sub.SubscriptionTier> onTierChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Form(
-      key: formKey,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        if (needsAuth) ...[
           const _SectionHeader(
-            icon: Icons.store_rounded,
-            title: 'Identidad del Comercio',
-            subtitle: 'Cómo te verán tus clientes',
+            icon: Icons.person_add_rounded,
+            title: 'Credenciales del Dueño',
+            subtitle: 'Crea tu cuenta de administración',
           ),
           const Gap(16),
+          Form(
+            key: authKey,
+            child: Column(
+              children: [
+                TextFormField(
+                  controller: emailCtrl,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Email Administrativo *',
+                    prefixIcon: Icon(Icons.email_rounded),
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return 'Requerido';
+                    if (!v.contains('@')) return 'Email inválido';
+                    return null;
+                  },
+                ),
+                const Gap(16),
+                TextFormField(
+                  controller: passwordCtrl,
+                  obscureText: true,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Contraseña *',
+                    prefixIcon: Icon(Icons.lock_rounded),
+                    helperText: 'Mínimo 8 caracteres',
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return 'Requerido';
+                    if (v.length < 8) return 'Mínimo 8 caracteres';
+                    return null;
+                  },
+                ),
+              ],
+            ),
+          ),
+          const Gap(32),
+        ],
+
+        Form(
+          key: formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _SectionHeader(
+                icon: Icons.store_rounded,
+                title: 'Identidad del Comercio',
+                subtitle: 'Cómo te verán tus clientes',
+              ),
+              const Gap(16),
           TextFormField(
             controller: nameCtrl,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -711,7 +841,7 @@ class _StepIdentity extends StatelessWidget {
           ),
           const Gap(16),
           DropdownButtonFormField<String>(
-            value: selectedCategory,
+            initialValue: selectedCategory,
             decoration: const InputDecoration(
               labelText: 'Categoría *',
               prefixIcon: Icon(Icons.category_rounded),
@@ -722,19 +852,128 @@ class _StepIdentity extends StatelessWidget {
             onChanged: (v) => onCategoryChanged(v ?? _kCategories.first),
           ),
           const Gap(16),
-          TextFormField(
-            controller: descCtrl,
-            maxLength: 300,
-            maxLines: 4,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Descripción',
-              prefixIcon: Icon(Icons.description_rounded),
-              alignLabelWithHint: true,
-              helperText: 'Cuéntales a tus clientes sobre tu negocio (opcional)',
-            ),
+              TextFormField(
+                controller: descCtrl,
+                maxLength: 300,
+                maxLines: 4,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Descripción',
+                  prefixIcon: Icon(Icons.description_rounded),
+                  alignLabelWithHint: true,
+                  helperText: 'Cuéntales a tus clientes sobre tu negocio (opcional)',
+                ),
+              ),
+              const Gap(32),
+
+              const _SectionHeader(
+                icon: Icons.workspace_premium_rounded,
+                title: 'Plan de Suscripción',
+                subtitle: 'Elige tu nivel de acceso',
+              ),
+              const Gap(16),
+              _PlanSelectionCard(
+                tier: sub.SubscriptionTier.lite,
+                isSelected: selectedTier == sub.SubscriptionTier.lite,
+                onTap: () => onTierChanged(sub.SubscriptionTier.lite),
+              ),
+              const Gap(12),
+              _PlanSelectionCard(
+                tier: sub.SubscriptionTier.pro,
+                isSelected: selectedTier == sub.SubscriptionTier.pro,
+                onTap: () => onTierChanged(sub.SubscriptionTier.pro),
+              ),
+            ],
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+class _PlanSelectionCard extends StatelessWidget {
+  const _PlanSelectionCard({
+    required this.tier,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final sub.SubscriptionTier tier;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isPro = tier == sub.SubscriptionTier.pro;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isSelected ? cs.primaryContainer : cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected ? cs.primary : cs.outlineVariant,
+            width: isSelected ? 2 : 1,
+          ),
+          boxShadow: [
+            if (isSelected)
+              BoxShadow(
+                color: cs.primary.withAlpha(50),
+                blurRadius: 8,
+                offset: const Offset(0, 4),
+              ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isSelected ? cs.primary : cs.surfaceContainerHigh,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isPro ? Icons.auto_awesome_rounded : Icons.star_border_rounded,
+                color: isSelected ? cs.onPrimary : cs.onSurfaceVariant,
+                size: 20,
+              ),
+            ),
+            const Gap(16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isPro ? 'Plan Pro' : 'Plan Lite',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                      color: isSelected ? cs.onPrimaryContainer : null,
+                    ),
+                  ),
+                  Text(
+                    isPro 
+                      ? 'Todas las funciones, 30 sellos y gamificación total.' 
+                      : 'Funciones básicas. Acceso Premium gratuito para testeo.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isSelected 
+                        ? cs.onPrimaryContainer.withAlpha(180) 
+                        : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (isSelected)
+              Icon(Icons.check_circle_rounded, color: cs.primary),
+          ],
+        ),
       ),
     );
   }
@@ -784,14 +1023,27 @@ class _StepLocation extends StatelessWidget {
             ),
           ),
           const Gap(16),
-          TextFormField(
-            controller: cityCtrl,
-            textInputAction: TextInputAction.next,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Ciudad / Comuna',
-              prefixIcon: Icon(Icons.location_city_rounded),
-            ),
+          Consumer(
+            builder: (context, ref, _) {
+              final cities = ref.watch(supportedCitiesProvider);
+              return DropdownButtonFormField<String>(
+                initialValue: cities.contains(cityCtrl.text) ? cityCtrl.text : null,
+                decoration: const InputDecoration(
+                  labelText: 'Ciudad / Comuna *',
+                  prefixIcon: Icon(Icons.location_city_rounded),
+                ),
+                items: cities
+                    .map((city) => DropdownMenuItem(value: city, child: Text(city)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) cityCtrl.text = v;
+                },
+                validator: (v) {
+                  if (v == null || v.isEmpty) return 'Requerido';
+                  return null;
+                },
+              );
+            },
           ),
           const Gap(16),
           TextFormField(

@@ -23,6 +23,7 @@ class UserDto {
     displayName: user.displayName,
     role: user.role.value,
     createdAt: user.createdAt.toIso8601String(),
+    hasCompletedOnboarding: user.hasCompletedOnboarding,
     photoUrl: user.photoUrl,
   );
 
@@ -33,6 +34,7 @@ class UserDto {
     required this.displayName,
     required this.role,
     required this.createdAt,
+    this.hasCompletedOnboarding,
     this.photoUrl,
   });
 
@@ -53,6 +55,10 @@ class UserDto {
   @JsonKey(name: 'created_at')
   final String createdAt;
 
+  /// Whether the user has seen the onboarding slides.
+  @JsonKey(name: 'has_completed_onboarding')
+  final bool? hasCompletedOnboarding;
+
   /// Optional profile photo URL.
   @JsonKey(name: 'photo_url')
   final String? photoUrl;
@@ -67,6 +73,7 @@ class UserDto {
     displayName: displayName,
     role: UserRole.fromString(role),
     createdAt: _parseDate(createdAt),
+    hasCompletedOnboarding: hasCompletedOnboarding ?? true,
     photoUrl: photoUrl,
   );
 

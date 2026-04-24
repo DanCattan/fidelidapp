@@ -16,6 +16,7 @@ class AppUser {
     required this.displayName,
     required this.role,
     required this.createdAt,
+    required this.hasCompletedOnboarding,
     this.photoUrl,
   });
 
@@ -37,6 +38,9 @@ class AppUser {
   /// Optional profile photo URL.
   final String? photoUrl;
 
+  /// Whether the user has seen the onboarding slides.
+  final bool hasCompletedOnboarding;
+
   /// Whether this user manages a commerce.
   bool get isCommerce => role == UserRole.commerce;
 
@@ -52,10 +56,20 @@ class AppUser {
       other is AppUser &&
           runtimeType == other.runtimeType &&
           id == other.id &&
-          role == other.role;
+          email == other.email &&
+          displayName == other.displayName &&
+          role == other.role &&
+          hasCompletedOnboarding == other.hasCompletedOnboarding &&
+          photoUrl == other.photoUrl;
 
   @override
-  int get hashCode => id.hashCode ^ role.hashCode;
+  int get hashCode =>
+      id.hashCode ^
+      email.hashCode ^
+      displayName.hashCode ^
+      role.hashCode ^
+      hasCompletedOnboarding.hashCode ^
+      photoUrl.hashCode;
 
   @override
   String toString() => 'AppUser(id: $id, email: $email, role: $role)';

@@ -238,135 +238,142 @@ class _GamifiedCommerceCardState extends ConsumerState<GamifiedCommerceCard>
                         ),
                       ),
                     ),
-                  // Title / Overlay Info
                   Positioned(
                     bottom: 12,
                     left: 16,
-                    right: 90,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    right: 12,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(
-                          widget.commerce.name,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (widget.commerce.shortDescription != null)
-                          Row(
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (stamps == 0) ...[
-                                Text(
-                                  '0 Canjes aquí',
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: Colors.grey.withAlpha(150),
-                                  ),
+                              Text(
+                                widget.commerce.name,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900,
                                 ),
-                              ] else ...[
-                                Icon(iconData, size: 14, color: brandColor),
-                                const Gap(4),
-                                Flexible(
-                                  child: Text(
-                                    widget.commerce.shortDescription!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (widget.commerce.shortDescription != null)
+                                Row(
+                                  children: [
+                                    if (stamps == 0) ...[
+                                      Text(
+                                        '0 Canjes aquí',
+                                        style: theme.textTheme.labelMedium?.copyWith(
+                                          color: Colors.grey.withAlpha(150),
+                                        ),
+                                      ),
+                                    ] else ...[
+                                      Icon(iconData, size: 14, color: brandColor),
+                                      const Gap(4),
+                                      Flexible(
+                                        child: Text(
+                                          widget.commerce.shortDescription!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall?.copyWith(
+                                            color: Colors.white70,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              const Gap(8),
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    if (widget.commerce.rating != null) ...[
+                                      const Icon(
+                                        Icons.star_rounded,
+                                        color: Colors.amber,
+                                        size: 14,
+                                      ),
+                                      const Gap(4),
+                                      Text(
+                                        '${widget.commerce.rating}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      const Gap(12),
+                                    ],
+                                    const Icon(
+                                      Icons.people_alt_rounded,
                                       color: Colors.white70,
+                                      size: 14,
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        const Gap(8),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              if (widget.commerce.rating != null) ...[
-                                const Icon(
-                                  Icons.star_rounded,
-                                  color: Colors.amber,
-                                  size: 14,
-                                ),
-                                const Gap(4),
-                                Text(
-                                  '${widget.commerce.rating}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const Gap(12),
-                              ],
-                              const Icon(
-                                Icons.people_alt_rounded,
-                                color: Colors.white70,
-                                size: 14,
-                              ),
-                              const Gap(4),
-                              Text(
-                                '${widget.commerce.totalCustomers}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                              const Gap(12),
-                              const Icon(
-                                Icons.favorite_rounded,
-                                color: Colors.redAccent,
-                                size: 14,
-                              ),
-                              const Gap(4),
-                              Text(
-                                '${widget.commerce.likesCount}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                              const Gap(12),
-                              Icon(
-                                Icons.redeem_rounded,
-                                color: theme.colorScheme.primary,
-                                size: 14,
-                              ),
-                              const Gap(4),
-                              Text(
-                                '${widget.commerce.totalRedemptions}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                  color: Colors.white70,
+                                    const Gap(4),
+                                    Text(
+                                      '${widget.commerce.totalCustomers}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                    const Gap(12),
+                                    Icon(
+                                      (progress?.hasLiked ?? false) 
+                                          ? Icons.favorite_rounded 
+                                          : Icons.favorite_border_rounded,
+                                      color: (progress?.hasLiked ?? false) 
+                                          ? Colors.redAccent 
+                                          : Colors.white70,
+                                      size: 14,
+                                    ),
+                                    const Gap(4),
+                                    Text(
+                                      '${widget.commerce.likesCount}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                    const Gap(12),
+                                    Icon(
+                                      Icons.redeem_rounded,
+                                      color: theme.colorScheme.primary,
+                                      size: 14,
+                                    ),
+                                    const Gap(4),
+                                    Text(
+                                      '${widget.commerce.totalRedemptions}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
+                        const Gap(8),
+                        isRewardReady
+                            ? _RewardReadyBadge(
+                                pulseAnim: _pulseAnim,
+                                tierColor: tierColor,
+                              )
+                            : _ProgressBadge(
+                                stamps: stamps,
+                                requiredStamps: requiredStamps,
+                                tierColor: tierColor,
+                              ),
                       ],
                     ),
-                  ),
-                  // 🔥 Floating Progress / Reward Badge
-                  Positioned(
-                    bottom: 12,
-                    right: 12,
-                    child: isRewardReady
-                        ? _RewardReadyBadge(
-                            pulseAnim: _pulseAnim,
-                            tierColor: tierColor,
-                          )
-                        : _ProgressBadge(
-                            stamps: stamps,
-                            requiredStamps: requiredStamps,
-                            tierColor: tierColor,
-                          ),
                   ),
                 ],
               ),

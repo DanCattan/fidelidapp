@@ -34,20 +34,32 @@ class FidelidApp extends ConsumerWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
+      // Default color to prevent white-flash before theme applies
+      color: Colors.indigo, 
       // ── Router ──────────────────────────────────────────────────────────
       routerConfig: router,
       // ── Accessibility ───────────────────────────────────────────────────
-      // Allow users with accessibility needs to use larger text.
-      builder: (context, child) => AnimationOverlay(
-        child: MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(
-              MediaQuery.of(context).textScaler.scale(1.0).clamp(1.0, 1.4),
+      builder: (context, child) {
+        // SAFETY: If child is null (router transition), show a brand-colored background
+        // instead of allowing the app to crash or show white.
+        if (child == null) {
+          return const Scaffold(
+            backgroundColor: Color(0xFF3F51B5), // Brand Indigo
+            body: Center(child: CircularProgressIndicator(color: Colors.white)),
+          );
+        }
+        
+        return AnimationOverlay(
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(
+                MediaQuery.of(context).textScaler.scale(1.0).clamp(1.0, 1.4),
+              ),
             ),
+            child: child,
           ),
-          child: child!,
-        ),
-      ),
+        );
+      },
     );
   }
 }

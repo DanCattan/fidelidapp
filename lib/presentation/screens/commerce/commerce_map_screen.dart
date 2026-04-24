@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:gap/gap.dart';
+import 'package:latlong2/latlong.dart';
 
 class CommerceMapScreen extends StatelessWidget {
-  final String commerceName;
-  final double latitude;
-  final double longitude;
 
   const CommerceMapScreen({
     super.key,
@@ -14,6 +11,9 @@ class CommerceMapScreen extends StatelessWidget {
     required this.latitude,
     required this.longitude,
   });
+  final String commerceName;
+  final double latitude;
+  final double longitude;
 
   @override
   Widget build(BuildContext context) {
@@ -141,10 +141,10 @@ class CommerceMapScreen extends StatelessWidget {
 }
 
 class _MapControlButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onPressed;
 
   const _MapControlButton({required this.icon, required this.onPressed});
+  final IconData icon;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
