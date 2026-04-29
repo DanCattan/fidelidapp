@@ -551,7 +551,9 @@ class _ClientCrmCardState extends State<_ClientCrmCard> {
                         ),
                         child: Center(
                           child: Text(
-                            widget.stat.clientId.substring(0, 1).toUpperCase(),
+                            widget.stat.clientId.isNotEmpty
+                                ? widget.stat.clientId.substring(0, 1).toUpperCase()
+                                : '?',
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w900,
@@ -837,7 +839,7 @@ class _ClientCrmCardState extends State<_ClientCrmCard> {
       final raw = match.group(1)!;
       return '${raw[0].toUpperCase()}${raw.substring(1).toLowerCase()} ${match.group(2)}';
     }
-    return 'Cliente ${clientId.substring(0, 6).toUpperCase()}';
+    return 'Cliente ${clientId.length >= 6 ? clientId.substring(0, 6).toUpperCase() : clientId.toUpperCase()}';
   }
 
   String _formatDate(DateTime? date) {

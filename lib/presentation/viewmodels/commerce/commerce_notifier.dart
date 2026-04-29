@@ -15,6 +15,7 @@ import 'package:fidelidapp/domain/entities/gamification_settings.dart';
 import 'package:fidelidapp/domain/entities/subscription_status.dart';
 import 'package:fidelidapp/domain/entities/subscription_tier.dart' as sub;
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'commerce_notifier.g.dart';
@@ -140,6 +141,7 @@ class CommerceNotifier extends _$CommerceNotifier {
 
   /// Creates a new commerce for the logged-in owner with full profile data.
   Future<String?> createCommerce({
+    String? id, // Añadido parámetro opcional id
     required String name,
     required String category,
     String? description,
@@ -157,11 +159,19 @@ class CommerceNotifier extends _$CommerceNotifier {
     String? websiteUrl,
     double? latitude,
     double? longitude,
+    int cooldownMinutes = 60,
+    bool acceptsDonations = false,
     sub.SubscriptionTier subscriptionTier = sub.SubscriptionTier.lite,
   }) async {
+    final fbUser = FirebaseAuth.instance.currentUser;
+    if (fbUser == null) return 'No hay sesión activa.';
+
     final user = ref.read(authProvider).asData?.value;
-    if (user == null) return 'No hay sesión activa.';
-    if (!user.isCommerce) return 'Solo cuentas de comercio pueden crear locales.';
+    if (user != null && !user.isCommerce) {
+      return 'Solo cuentas de comercio pueden crear locales.';
+    }
+    
+    final ownerId = user?.id ?? fbUser.uid;
 
     final trimmedName = name.trim();
     final trimmedCategory = category.trim();
@@ -171,10 +181,15 @@ class CommerceNotifier extends _$CommerceNotifier {
     state = const AsyncLoading();
     try {
       final firestore = getIt<FirebaseFirestore>();
-      final docRef = firestore.collection('commerces').doc();
+      
+      // Si se pasa un ID, usamos ese documento, si no creamos uno nuevo
+      final docRef = id != null 
+          ? firestore.collection('commerces').doc(id) 
+          : firestore.collection('commerces').doc();
+          
       final dto = CommerceDto(
         id: docRef.id,
-        ownerId: user.id,
+        ownerId: ownerId,
         name: trimmedName,
         category: trimmedCategory,
         subscriptionStatus: SubscriptionStatus.active.value,
@@ -199,11 +214,11 @@ class CommerceNotifier extends _$CommerceNotifier {
         websiteUrl: websiteUrl?.trim(),
         latitude: latitude,
         longitude: longitude,
-        acceptsDonations: false,
+        acceptsDonations: acceptsDonations,
         hasPointsSystem: false,
         likesCount: 0,
         totalCustomers: 0,
-        cooldownMinutes: 0,
+        cooldownMinutes: cooldownMinutes,
         geofenceRadius: 200,
         geofenceActive: false,
       );
@@ -248,9 +263,13 @@ class CommerceNotifier extends _$CommerceNotifier {
     int? cooldownMinutes,
     sub.SubscriptionTier? subscriptionTier,
   }) async {
+    final fbUser = FirebaseAuth.instance.currentUser;
+    if (fbUser == null) return 'No hay sesión activa.';
+
     final user = ref.read(authProvider).asData?.value;
-    if (user == null) return 'No hay sesión activa.';
-    if (!user.isCommerce) return 'Solo cuentas de comercio pueden editar locales.';
+    if (user != null && !user.isCommerce) {
+      return 'Solo cuentas de comercio pueden editar locales.';
+    }
 
     state = const AsyncLoading();
     try {
@@ -286,13 +305,16 @@ class CommerceNotifier extends _$CommerceNotifier {
 
       if (updates.isEmpty) {
         state = const AsyncData(null);
+        AppLogger.w(_tag, 'updateCommerceProfile: No changes to apply for $commerceId');
         return null;
       }
 
+      AppLogger.i(_tag, 'updateCommerceProfile: Updating $commerceId with: $updates');
       await firestore.collection('commerces').doc(commerceId).update(updates);
+      
       if (!ref.mounted) return null;
       state = const AsyncData(null);
-      AppLogger.i(_tag, 'Commerce profile updated: $commerceId');
+      AppLogger.i(_tag, 'updateCommerceProfile: SUCCESS for $commerceId');
       return null;
     } on FirebaseException catch (e) {
       final message = _mapFirebaseError(e);

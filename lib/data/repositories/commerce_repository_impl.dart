@@ -78,6 +78,20 @@ final class CommerceRepositoryImpl implements ICommerceRepository {
         }
       });
 
+  @override
+  TaskEither<Failure, Unit> toggleLike(String commerceId, {required bool increment}) =>
+      TaskEither(() async {
+        try {
+          await _firestore.collection(_collection).doc(commerceId).update({
+            'likes_count': FieldValue.increment(increment ? 1 : -1),
+          });
+          return right(unit);
+        } on Exception catch (e, st) {
+          AppLogger.e(_tag, 'toggleLike failed', e, st);
+          return left(const DatabaseFailure());
+        }
+      });
+
   Commerce _mapDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
     final statusStr = data['subscription_status'] as String? ?? 'expired';
@@ -98,14 +112,35 @@ final class CommerceRepositoryImpl implements ICommerceRepository {
       category: data['category'] as String? ?? '',
       description: data['description'] as String?,
       logoUrl: data['logo_url'] as String?,
+      bannerUrl: data['banner_url'] as String?,
+      address: data['address'] as String?,
+      city: data['city'] as String?,
+      phone: data['phone'] as String?,
+      openingHours: data['opening_hours'] as String?,
+      openTime: data['open_time'] as String?,
+      closeTime: data['close_time'] as String?,
+      menuUrl: data['menu_url'] as String?,
+      brandColor: data['brand_color'] as String?,
+      instagramUrl: data['instagram_url'] as String?,
+      websiteUrl: data['website_url'] as String?,
+      latitude: (data['latitude'] as num?)?.toDouble(),
+      longitude: (data['longitude'] as num?)?.toDouble(),
+      rating: (data['rating'] as num?)?.toDouble(),
+      cooldownMinutes: (data['cooldown_minutes'] as num?)?.toInt() ?? 0,
+      geofenceRadius: data['geofence_radius'] as int? ?? 200,
+      geofenceActive: data['geofence_active'] as bool? ?? false,
+      acceptsDonations: data['accepts_donations'] as bool? ?? false,
+      hasPointsSystem: data['has_points_system'] as bool? ?? true,
+      likesCount: data['likes_count'] as int? ?? 0,
+      totalCustomers: data['total_customers'] as int? ?? 0,
+      totalRedemptions: data['total_redemptions'] as int? ?? 0,
       subscriptionStatus: SubscriptionStatus.fromString(statusStr),
       subscriptionTier: SubscriptionTier.fromString(tierStr),
       subscriptionExpiry: parseDate(
         data['subscription_expiry'],
-        fallback: DateTime.fromMillisecondsSinceEpoch(0),
+        fallback: DateTime.now().add(const Duration(days: 365)),
       ),
       createdAt: parseDate(data['created_at']),
-      totalRedemptions: data['total_redemptions'] as int? ?? 0,
       lastLoyaltyUpdate: data['last_loyalty_update'] != null 
           ? parseDate(data['last_loyalty_update']) 
           : null,

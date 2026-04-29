@@ -5,5 +5,5 @@ import 'package:fidelidapp/core/env/app_environment.dart';
 import 'package:fidelidapp/main_common.dart';
 
 /// STAGING flavor entry point.
-/// Run with: flutter run -t lib/main_staging.dart --flavor staging
+/// Run with: flutter run -t lib/main_staging.dart --flavor stg
 void main() => mainCommon(AppEnvironment.staging);

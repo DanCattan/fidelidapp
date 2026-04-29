@@ -47,10 +47,19 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
     super.dispose();
   }
 
+  // Timestamp of the last successful scan to prevent "crazy" rapid accumulation.
+  int _lastScanTime = 0;
+
   void _onDetect(BarcodeCapture capture) async {
-    if (capture.barcodes.isEmpty) return;
+    if (_isProcessing || capture.barcodes.isEmpty) return;
+    
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastScanTime < 4000) return; // 4-second minimum between scans
+
     final rawValue = capture.barcodes.first.rawValue;
     if (rawValue == null) return;
+    
+    _lastScanTime = now;
     await _processRawData(rawValue);
   }
 
@@ -102,16 +111,17 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
         }
       }
 
-      if (action == 'redeem') {
+      if (action == 'redeem' || action == 'donate') {
         final programId = data['pId'] as String?;
         final rewardId = data['rId'] as String?;
         if (programId == null || rewardId == null) {
           throw Exception('Datos incompletos.');
         }
-        await _showRedeemDialog(qrToken, programId, rewardId);
+        await _showRedeemDialog(qrToken, programId, rewardId, isDonation: action == 'donate');
       } else {
         // Automatically award 1 stamp as requested
         await _awardPointsAutomatically(qrToken);
+        await _triggerSuccessOverlay();
       }
     } catch (e) {
       ref.read(animationTriggerProvider.notifier).triggerError(
@@ -120,11 +130,16 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
       );
     } finally {
       if (mounted) {
-        setState(() => _isProcessing = false);
-        if (!isSimulation) {
-          try {
-            await _controller.start();
-          } catch (_) {}
+        // Debounce lock: Wait 3.5 seconds before accepting another scan 
+        // to prevent rapid duplicate point accumulation ("como loco")
+        await Future.delayed(const Duration(milliseconds: 3500));
+        if (mounted) {
+          setState(() => _isProcessing = false);
+          if (!isSimulation) {
+            try {
+              await _controller.start();
+            } catch (_) {}
+          }
         }
       }
     }
@@ -255,8 +270,9 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
   Future<void> _showRedeemDialog(
     String qrToken,
     String programId,
-    String rewardId,
-  ) async {
+    String rewardId, {
+    required bool isDonation,
+  }) async {
     final commerce = ref.read(currentCommerceProvider);
     final programs = await ref.read(commerceProgramsProvider.future);
     if (commerce == null) return;
@@ -264,7 +280,9 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
     final program = programs.firstWhere((p) => p.id == programId);
     final reward = program.rewards.firstWhere((r) => r.id == rewardId);
     bool isLoading = false;
-    final color = _getColorFromHex(program.brandColor);
+    final color = isDonation ? Colors.redAccent : _getColorFromHex(program.brandColor);
+
+    if (!mounted) return;
 
     await showModalBottomSheet(
       context: context,
@@ -280,24 +298,27 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.redeem_rounded,
-                color: AppColors.accent,
+              Icon(
+                isDonation ? Icons.favorite_rounded : Icons.redeem_rounded,
+                color: color,
                 size: 64,
               ),
               const Gap(16),
-              const Text(
-                'Solicitud de Canje',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+              Text(
+                isDonation ? 'Donación de Recompensa' : 'Solicitud de Canje',
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
               ),
               const Gap(8),
               Text(
-                'El cliente quiere: ${reward.name}',
+                isDonation
+                    ? 'El cliente desea DONAR: ${reward.name}'
+                    : 'El cliente quiere: ${reward.name}',
                 style: const TextStyle(fontSize: 18),
+                textAlign: TextAlign.center,
               ),
               const Gap(40),
               if (isLoading)
-                const AppLoadingIndicator()
+                Center(child: CircularProgressIndicator(color: color))
               else
                 Row(
                   children: [
@@ -324,6 +345,7 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
                               programId: programId,
                               commerceId: commerce.id,
                               rewardId: rewardId,
+                              type: isDonation ? 'donate' : 'redeem',
                             ),
                           ).run();
                           if (!ctx.mounted) return;
@@ -350,9 +372,9 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
                             borderRadius: BorderRadius.circular(16),
                           ),
                         ),
-                        child: const Text(
-                          'Aprobar',
-                          style: TextStyle(fontWeight: FontWeight.w900),
+                        child: Text(
+                          isDonation ? 'Aceptar Donación' : 'Aprobar',
+                          style: const TextStyle(fontWeight: FontWeight.w900),
                         ),
                       ),
                     ),
@@ -437,40 +459,34 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
             right: 40,
             child: Column(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 16,
-                        horizontal: 24,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 16,
+                    horizontal: 24,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withAlpha(150),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: Colors.white.withAlpha(40)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.auto_awesome_rounded,
+                        color: AppColors.accent,
+                        size: 20,
                       ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withAlpha(20),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: Colors.white.withAlpha(40)),
+                      const Gap(12),
+                      const Text(
+                        'Escaneo Inteligente Activo',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            color: AppColors.accent.withAlpha(200),
-                            size: 20,
-                          ),
-                          const Gap(12),
-                          const Text(
-                            'Escaneo Automático Activado',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    ],
                   ),
                 ),
                 const Gap(24),
@@ -490,7 +506,7 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
           if (_isProcessing)
             Container(
               color: Colors.black54,
-              child: const Center(child: AppLoadingIndicator()),
+              child: const Center(child: CircularProgressIndicator(color: AppColors.accent)),
             ),
 
           // Back button

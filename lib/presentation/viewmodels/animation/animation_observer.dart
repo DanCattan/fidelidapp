@@ -199,8 +199,8 @@ class AnimationObserver extends _$AnimationObserver {
       final latest = transactions.first;
       if (_seenTransactionIds.contains(latest.id)) return;
 
-      final diff = DateTime.now().difference(latest.timestamp);
-      if (diff.inSeconds > 30) {
+      final diff = DateTime.now().difference(latest.timestamp).inSeconds.abs();
+      if (diff > 600) { // 10-minute tolerance for clock skew
         _seenTransactionIds.add(latest.id);
         return;
       }

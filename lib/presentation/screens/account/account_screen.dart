@@ -76,9 +76,9 @@ class _UserHeader extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(color: AppColors.seed.withAlpha(50), width: 4),
-                    image: (user.photoUrl != null && user.photoUrl!.trim().isNotEmpty)
+                    image: (user.photoUrl != null && user.photoUrl!.isNotEmpty)
                         ? DecorationImage(
-                            image: CachedNetworkImageProvider(user.photoUrl!),
+                            image: CachedNetworkImageProvider(user.photoUrl ?? ''),
                             fit: BoxFit.cover,
                           )
                         : null,
@@ -139,13 +139,16 @@ class _UserHeader extends StatelessWidget {
         const Gap(10),
         Text(
           user.displayName.isEmpty ? 'Usuario' : user.displayName, 
-          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900, color: Colors.black)
+          style: textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w900,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
         ),
         const Gap(2),
         Text(
           user.email,
           style: textTheme.bodyMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurface.withAlpha(180),
+            color: Theme.of(context).colorScheme.onSurface.withAlpha(160),
           ),
         ),
       ],
@@ -163,31 +166,19 @@ class _CommerceAccountScreen extends ConsumerStatefulWidget {
   ConsumerState<_CommerceAccountScreen> createState() => _CommerceAccountScreenState();
 }
 
-// ── Constants for Mock Data ──────────────────────────────────────────────────
-const _mockLogo = 'https://images.unsplash.com/photo-1594914141274-74c4353c512d?w=200&h=200&fit=crop';
-
-
 class _CommerceAccountScreenState extends ConsumerState<_CommerceAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final commerceAsync = ref.watch(commercesByOwnerProvider);
     final commerce = ref.watch(currentCommerceProvider);
-    final isPremium = commerce?.subscriptionStatus == SubscriptionStatus.active && 
-                     commerce?.subscriptionTier == sub.SubscriptionTier.pro;
 
+    // If loading for the first time
     if (commerceAsync.isLoading && commerce == null) {
       return const Scaffold(
         body: Center(child: AppLoadingIndicator()),
       );
     }
-
-    final hasError = commerceAsync.hasError;
-    // Special handling for permission-denied errors (often happens on physical devices/emulators)
-    final isPermissionError = commerceAsync.error?.toString().contains('permission-denied') ?? false;
-    final errorMessage = isPermissionError 
-        ? 'Error de Permisos: Verifica que tu cuenta sea de tipo Comercio.' 
-        : (commerceAsync.error?.toString() ?? 'Error desconocido');
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
@@ -196,120 +187,161 @@ class _CommerceAccountScreenState extends ConsumerState<_CommerceAccountScreen> 
         centerTitle: true,
         elevation: 0,
         backgroundColor: Colors.transparent,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout_rounded),
-            tooltip: 'Cerrar Sesión',
-            onPressed: () => ref.read(authProvider.notifier).signOut(),
-          ),
-          const Gap(8),
-        ],
       ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(commercesByOwnerProvider);
-            ref.invalidate(authProvider);
-          },
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            children: [
-              // ── Debug Header (Solo para pruebas) ─────────────────────────
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(8),
-                color: Colors.blue.withAlpha(20),
-                child: const Text('INFO: Arrastra hacia abajo para sincronizar', 
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.blue)),
-              ),
-              const Gap(16),
-              _UserHeader(user: widget.user),
-              const Divider(height: 48, thickness: 1),
-  
-              if (hasError)
-                _buildErrorCard(context, ref, errorMessage)
-              else ...[
-              _buildBusinessHealthCard(context, colorScheme, commerce, isPremium),
-              const Gap(24),
-              if (commerce == null || !commerce.isComplete)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withAlpha(20),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.amber.withAlpha(50)),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.auto_awesome, color: Colors.amber, size: 16),
-                      Gap(8),
-                      Expanded(
-                        child: Text(
-                          'MODO DEMO: Usando imágenes de prueba',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.orange),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(commercesByOwnerProvider);
+          ref.invalidate(commerceTransactionsProvider);
+          ref.invalidate(authProvider);
+          await Future.delayed(const Duration(milliseconds: 500));
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          children: [
+            _UserHeader(user: widget.user),
+            const Gap(32),
+
+            if (commerceAsync.hasError && commerce == null)
+              _buildErrorCard(context, ref)
+            else if (commerce == null)
+              _buildNoCommerceCard(context, ref)
+            else ...[
+              _buildBusinessHealthCard(context, colorScheme, commerce),
+              const Gap(32),
+
+              Text('Resumen de Negocio', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: colorScheme.primary)),
+              const Gap(12),
+              _buildMetricsGrid(context, ref),
             ],
-  
+
             const Gap(32),
             Text('Gestión del Local', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: colorScheme.primary)),
             const Gap(12),
             _SettingsListContainer(
               children: [
                 _SettingsTile(
-                  icon: Icons.notifications_active_rounded,
-                  title: 'Actividad Reciente',
-                  onTap: () => context.push(AppRoutes.commerceNotifications),
-                ),
-                _SettingsTile(
                   icon: Icons.storefront_rounded,
-                  title: 'Editar Datos del Local',
+                  title: 'Editar Perfil del Comercio',
                   onTap: () => context.push(AppRoutes.registerCommerce, extra: commerce),
                 ),
                 _SettingsTile(
+                  icon: Icons.qr_code_scanner_rounded,
+                  title: 'Escanear QR de Cliente',
+                  onTap: () => context.push(AppRoutes.scanner),
+                ),
+                _SettingsTile(
                   icon: Icons.card_giftcard_rounded,
-                  title: 'Regalos Sorpresa',
+                  title: 'Configurar Regalos Sorpresa',
                   onTap: () => context.push(AppRoutes.surpriseGifts),
+                ),
+                _SettingsTile(
+                  icon: Icons.notifications_active_rounded,
+                  title: 'Notificaciones Recientes',
+                  onTap: () => context.push(AppRoutes.commerceNotifications),
                 ),
               ],
             ),
             const Gap(32),
-            Text('Cuenta', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: colorScheme.primary)),
+            Text('Configuración', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: colorScheme.primary)),
             const Gap(12),
             _SettingsListContainer(
               children: [
-                _SettingsTile(
-                  icon: Icons.lock_rounded,
-                  title: 'Seguridad',
-                  onTap: () {},
-                ),
                 _ThemeToggleTile(ref: ref),
+                _SettingsTile(
+                  icon: Icons.logout_rounded,
+                  title: 'Cerrar Sesión',
+                  onTap: () => ref.read(authProvider.notifier).signOut(),
+                ),
               ],
             ),
             const Gap(48),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: colorScheme.error,
-                side: BorderSide(color: colorScheme.error.withAlpha(50)),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-              icon: const Icon(Icons.logout_rounded),
-              label: const Text('Cerrar Sesión', style: TextStyle(fontWeight: FontWeight.bold)),
-              onPressed: () => ref.read(authProvider.notifier).signOut(),
-            ),
-            const Gap(32),
           ],
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
-  Widget _buildErrorCard(BuildContext context, WidgetRef ref, String error) {
+  Widget _buildMetricsGrid(BuildContext context, WidgetRef ref) {
+    final txAsync = ref.watch(commerceTransactionsProvider);
+
+    return txAsync.when(
+      loading: () => Row(
+        children: [
+          Expanded(child: _MetricCard(title: 'Cargando...', value: '-', icon: Icons.people_alt_rounded, color: Colors.blue.withAlpha(100))),
+        ],
+      ),
+      error: (_, __) => Row(
+        children: [
+          Expanded(child: _MetricCard(title: 'Error', value: '!', icon: Icons.warning_rounded, color: Colors.red.withAlpha(100))),
+        ],
+      ),
+      data: (txs) {
+        final customers = txs.map((t) => t.clientId).toSet().length;
+        final totalPoints = txs
+            .where((t) => t.type == TransactionType.earn)
+            .fold(0, (sum, t) => sum + t.points);
+        
+        final now = DateTime.now();
+        final todayRedeems = txs.where((t) {
+          if (t.type != TransactionType.redeem) return false;
+          final ts = t.timestamp;
+          return ts.year == now.year && ts.month == now.month && ts.day == now.day;
+        }).length;
+
+        return Column(
+          children: [
+            Row(
+              children: [
+                Expanded(child: _MetricCard(title: 'Clientes', value: customers.toString(), icon: Icons.people_alt_rounded, color: Colors.blue)),
+                const Gap(12),
+                Expanded(child: _MetricCard(title: 'Canjes Hoy', value: todayRedeems.toString(), icon: Icons.shopping_bag_rounded, color: Colors.orange)),
+              ],
+            ),
+            const Gap(12),
+            SizedBox(
+              width: double.infinity,
+              child: _MetricCard(
+                title: 'Puntos Emitidos Totales', 
+                value: totalPoints.toString(), 
+                icon: Icons.star_rounded, 
+                color: Colors.green,
+              ),
+            ),
+          ],
+        );
+      }
+    );
+  }
+
+  Widget _buildNoCommerceCard(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colorScheme.outlineVariant.withAlpha(100)),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.store_rounded, size: 48, color: Colors.grey),
+          const Gap(16),
+          const Text('Aún no configuras tu comercio', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const Gap(8),
+          const Text('Completa el registro para empezar a fidelizar clientes y gestionar premios.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.grey)),
+          const Gap(24),
+          FilledButton.icon(
+            onPressed: () => context.push(AppRoutes.registerCommerce),
+            icon: const Icon(Icons.add_business_rounded),
+            label: const Text('Completar Registro'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorCard(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(20),
@@ -322,65 +354,61 @@ class _CommerceAccountScreenState extends ConsumerState<_CommerceAccountScreen> 
         children: [
           Icon(Icons.warning_amber_rounded, color: colorScheme.error, size: 32),
           const Gap(12),
-          Text(
-            'Error al cargar datos del local',
-            style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.error),
-          ),
+          Text('Problema de conexión', style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.error)),
           const Gap(8),
-          Text(
-            'Faltan campos obligatorios o el formato es incorrecto.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: colorScheme.onErrorContainer),
-          ),
+          Text('No pudimos cargar los datos de tu local. Revisa tu conexión a internet o reintenta.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: colorScheme.onErrorContainer)),
           const Gap(16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TextButton.icon(
-                onPressed: () => ref.invalidate(commercesByOwnerProvider),
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Reintentar'),
-              ),
-              const Gap(8),
-              FilledButton.tonal(
-                onPressed: () => context.push(AppRoutes.registerCommerce),
-                child: const Text('Completar Datos'),
-              ),
-            ],
+          TextButton.icon(
+            onPressed: () => ref.invalidate(commercesByOwnerProvider),
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Reintentar'),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildBusinessHealthCard(BuildContext context, ColorScheme colorScheme, Commerce? commerce, bool isPremium) {
-    final effectiveLogo = (commerce?.logoUrl != null && commerce!.logoUrl!.isNotEmpty) ? commerce.logoUrl! : _mockLogo;
-    final effectiveName = (commerce?.name != null && commerce!.name.isNotEmpty) ? commerce.name : 'Mi Comercio Demo';
+  Widget _buildBusinessHealthCard(BuildContext context, ColorScheme colorScheme, Commerce commerce) {
+    final logoUrl = commerce.logoUrl;
+    final effectiveName = commerce.name.isNotEmpty && commerce.name != 'Sin Nombre' ? commerce.name : 'Mi Comercio';
+    final isPremium = commerce.subscriptionStatus == SubscriptionStatus.active && commerce.subscriptionTier == sub.SubscriptionTier.pro;
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHigh,
         gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
           colors: isPremium 
-            ? [colorScheme.primaryContainer, colorScheme.primary.withAlpha(30)]
+            ? [colorScheme.primaryContainer.withAlpha(180), colorScheme.primary.withAlpha(40)]
             : [colorScheme.surfaceContainerHigh, colorScheme.surfaceContainer],
         ),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colorScheme.outlineVariant.withAlpha(50)),
+        border: Border.all(color: isPremium ? colorScheme.primary.withAlpha(100) : colorScheme.outlineVariant.withAlpha(80)),
+        boxShadow: [
+          if (isPremium) BoxShadow(color: colorScheme.primary.withAlpha(30), blurRadius: 16, offset: const Offset(0, 8))
+        ]
       ),
       child: Row(
         children: [
           Container(
-            width: 56,
-            height: 56,
+            width: 64,
+            height: 64,
             decoration: BoxDecoration(
               color: colorScheme.surface,
               shape: BoxShape.circle,
-              image: DecorationImage(
-                image: CachedNetworkImageProvider(effectiveLogo),
-                fit: BoxFit.cover,
-              ),
+              border: Border.all(color: colorScheme.surface, width: 3),
+              boxShadow: [BoxShadow(color: Colors.black.withAlpha(20), blurRadius: 8, spreadRadius: 1)],
+            ),
+            child: ClipOval(
+              child: (logoUrl != null && logoUrl.isNotEmpty)
+                  ? CachedNetworkImage(
+                      imageUrl: logoUrl,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, __, ___) => Icon(Icons.store_rounded, color: colorScheme.primary),
+                    )
+                  : Icon(Icons.store_rounded, color: colorScheme.primary, size: 32),
             ),
           ),
           const Gap(16),
@@ -390,26 +418,36 @@ class _CommerceAccountScreenState extends ConsumerState<_CommerceAccountScreen> 
               children: [
                 Text(
                   effectiveName,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900, color: colorScheme.onSurface),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  isPremium ? 'Plan Pro Activo' : 'Plan Lite (Testing)',
+                  commerce.category,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: isPremium ? colorScheme.primary : colorScheme.onSurface.withAlpha(160),
-                    fontWeight: isPremium ? FontWeight.bold : FontWeight.normal,
+                    color: colorScheme.onSurface.withAlpha(160),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Gap(4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isPremium ? colorScheme.primary : colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    isPremium ? 'PRO ACTIVADO' : 'PLAN LITE',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      color: isPremium ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
+                      letterSpacing: 0.5,
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-          const Gap(8),
-          FilledButton.tonal(
-            onPressed: () => context.push(AppRoutes.registerCommerce, extra: commerce),
-            style: FilledButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-            ),
-            child: Text(commerce == null || !commerce.isComplete ? 'Completar' : 'Editar'),
           ),
         ],
       ),
@@ -462,8 +500,20 @@ class _ClientAccountScreenState extends ConsumerState<_ClientAccountScreen> {
           const Gap(12),
           
           txAsync.when(
-            loading: () => const SizedBox(height: 80, child: AppLoadingIndicator()),
-            error: (_,__) => const SizedBox(),
+            loading: () => Row(
+              children: [
+                Expanded(child: _MetricCard(title: 'Sellos Obtenidos', value: '0', icon: Icons.star_rounded, color: AppColors.seed.withAlpha(100))),
+                const Gap(12),
+                Expanded(child: _MetricCard(title: 'Premios Canjeados', value: '0', icon: Icons.local_activity_rounded, color: Colors.orange.shade200)),
+              ],
+            ),
+            error: (_,__) => Row(
+              children: [
+                Expanded(child: _MetricCard(title: 'Sellos Obtenidos', value: '0', icon: Icons.star_rounded, color: AppColors.seed.withAlpha(100))),
+                const Gap(12),
+                Expanded(child: _MetricCard(title: 'Premios Canjeados', value: '0', icon: Icons.local_activity_rounded, color: Colors.orange.shade200)),
+              ],
+            ),
             data: (txs) {
               final stamps = txs.where((t) => t.type == TransactionType.earn).length;
               final redeems = txs.where((t) => t.type == TransactionType.redeem).length;
@@ -622,11 +672,10 @@ class _SettingsListContainer extends StatelessWidget {
 }
 
 class _SettingsTile extends StatelessWidget {
-  const _SettingsTile({required this.icon, required this.title, this.onTap, this.badgeCount = 0});
+  const _SettingsTile({required this.icon, required this.title, this.onTap});
   final IconData icon;
   final String title;
   final VoidCallback? onTap;
-  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -642,13 +691,6 @@ class _SettingsTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (badgeCount > 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: cs.error, borderRadius: BorderRadius.circular(12)),
-              child: Text('$badgeCount', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-            ),
-          if (badgeCount > 0) const Gap(8),
           Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant.withAlpha(100)),
         ],
       ),

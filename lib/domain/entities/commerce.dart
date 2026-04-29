@@ -305,17 +305,61 @@ class Commerce {
       other is Commerce &&
           runtimeType == other.runtimeType &&
           id == other.id &&
+          ownerId == other.ownerId &&
           name == other.name &&
+          category == other.category &&
+          subscriptionStatus == other.subscriptionStatus &&
+          subscriptionTier == other.subscriptionTier &&
+          logoUrl == other.logoUrl &&
+          description == other.description &&
+          city == other.city &&
+          address == other.address &&
+          bannerUrl == other.bannerUrl &&
+          openTime == other.openTime &&
+          closeTime == other.closeTime &&
           acceptsDonations == other.acceptsDonations &&
+          hasPointsSystem == other.hasPointsSystem &&
+          likesCount == other.likesCount &&
+          totalCustomers == other.totalCustomers &&
+          totalRedemptions == other.totalRedemptions &&
+          userProgress == other.userProgress &&
           cooldownMinutes == other.cooldownMinutes &&
+          openingHours == other.openingHours &&
+          menuUrl == other.menuUrl &&
+          phone == other.phone &&
+          brandColor == other.brandColor &&
+          instagramUrl == other.instagramUrl &&
+          websiteUrl == other.websiteUrl &&
           gamificationSettings == other.gamificationSettings;
 
   @override
   int get hashCode =>
       id.hashCode ^
+      ownerId.hashCode ^
       name.hashCode ^
+      category.hashCode ^
+      subscriptionStatus.hashCode ^
+      subscriptionTier.hashCode ^
+      (logoUrl?.hashCode ?? 0) ^
+      (description?.hashCode ?? 0) ^
+      (city?.hashCode ?? 0) ^
+      (address?.hashCode ?? 0) ^
+      (bannerUrl?.hashCode ?? 0) ^
+      (openTime?.hashCode ?? 0) ^
+      (closeTime?.hashCode ?? 0) ^
       acceptsDonations.hashCode ^
+      hasPointsSystem.hashCode ^
+      likesCount.hashCode ^
+      totalCustomers.hashCode ^
+      totalRedemptions.hashCode ^
+      userProgress.hashCode ^
       cooldownMinutes.hashCode ^
+      (openingHours?.hashCode ?? 0) ^
+      (menuUrl?.hashCode ?? 0) ^
+      (phone?.hashCode ?? 0) ^
+      (brandColor?.hashCode ?? 0) ^
+      (instagramUrl?.hashCode ?? 0) ^
+      (websiteUrl?.hashCode ?? 0) ^
       gamificationSettings.hashCode;
 
   @override

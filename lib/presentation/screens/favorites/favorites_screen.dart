@@ -155,7 +155,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen>
                               crossAxisCount: 2,
                               mainAxisSpacing: 12,
                               crossAxisSpacing: 12,
-                              childAspectRatio: 0.78,
+                              childAspectRatio: 0.72,
                             ),
                         delegate: SliverChildBuilderDelegate(
                           (_, i) => _FavCard(
@@ -352,104 +352,120 @@ class _FavCardState extends State<_FavCard>
       child: Container(
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(24),
           boxShadow: [
             BoxShadow(
-              color: colors[0].withAlpha(30),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+              color: Colors.black.withAlpha(20),
+              blurRadius: 15,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ── Gradient header with initial + heart ─────────────────────
+              // ── Image Header ─────────────────────────────────────────────
               Expanded(
-                flex: 5,
+                flex: 6,
                 child: Stack(
                   children: [
-                    // Gradient background
-                    Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: colors,
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+                    // Banner Image
+                    Positioned.fill(
+                      child: CachedNetworkImage(
+                        imageUrl: widget.commerce.bannerUrl ??
+                            'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&q=80&w=800',
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: colors,
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                        ),
+                        errorWidget: (_, __, ___) => Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: colors,
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    // Decorative circles
-                    Positioned(
-                      top: -20,
-                      right: -20,
-                      child: Container(
-                        width: 80,
-                        height: 80,
+                    // Dark overlay for readability
+                    Positioned.fill(
+                      child: DecoratedBox(
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withAlpha(18),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withAlpha(60),
+                              Colors.black.withAlpha(160),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                    Positioned(
-                      bottom: -30,
-                      left: -10,
-                      child: Container(
-                        width: 70,
-                        height: 70,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withAlpha(12),
-                        ),
-                      ),
-                    ),
-                    // Arc progress ring + Premium Logo
+                    // Logo with Glassmorphism
                     Center(
                       child: _ArcProgress(
                         fill: fill,
                         color: Colors.white,
-                        size: 78,
+                        size: 84,
                         child: Container(
-                          width: 62,
-                          height: 62,
+                          width: 68,
+                          height: 68,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Colors.white.withAlpha(40),
+                            color: Colors.white.withAlpha(50),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withAlpha(20),
-                                blurRadius: 10,
-                                spreadRadius: 1,
+                                color: Colors.black.withAlpha(40),
+                                blurRadius: 12,
+                                spreadRadius: 2,
                               ),
                             ],
                           ),
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(31),
+                            borderRadius: BorderRadius.circular(34),
                             child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
                               child: Padding(
-                                padding: const EdgeInsets.all(8.0),
-                                child: CachedNetworkImage(
-                                  imageUrl: widget.commerce.logoUrl ?? '',
-                                  placeholder: (_, __) => Text(
-                                    widget.commerce.name.isNotEmpty
-                                        ? widget.commerce.name[0].toUpperCase()
-                                        : '?',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                  errorWidget: (_, __, ___) => const Icon(
-                                    Icons.storefront_rounded,
+                                padding: const EdgeInsets.all(4.0),
+                                child: Container(
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
                                     color: Colors.white,
-                                    size: 24,
                                   ),
-                                  fit: BoxFit.contain,
+                                  clipBehavior: Clip.antiAlias,
+                                  child: CachedNetworkImage(
+                                    imageUrl: widget.commerce.logoUrl ?? '',
+                                    placeholder: (_, __) => Center(
+                                      child: Text(
+                                        widget.commerce.name.isNotEmpty
+                                            ? widget.commerce.name[0]
+                                                .toUpperCase()
+                                            : '?',
+                                        style: TextStyle(
+                                          color: colors[0],
+                                          fontSize: 24,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                    errorWidget: (_, __, ___) => Icon(
+                                      Icons.storefront_rounded,
+                                      color: colors[0],
+                                      size: 28,
+                                    ),
+                                    fit: BoxFit.cover,
+                                  ),
                                 ),
                               ),
                             ),
@@ -460,93 +476,82 @@ class _FavCardState extends State<_FavCard>
                     // Heart button
                     Positioned(
                       top: 8,
-                      right: 4,
+                      right: 8,
                       child: _SpringHeart(
                         isLiked: widget.isLiked,
                         onTap: widget.onToggle,
                       ),
                     ),
-                    // Tier chip bottom-left
+                    // Tier chip
                     if (tier != null)
                       Positioned(
-                        bottom: 8,
-                        left: 8,
+                        bottom: 10,
+                        left: 10,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
+                            horizontal: 8,
+                            vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withAlpha(50),
+                            color: Colors.white.withAlpha(220),
                             borderRadius: BorderRadius.circular(8),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withAlpha(30),
+                                blurRadius: 4,
+                              ),
+                            ],
                           ),
                           child: Text(
-                            tier.label,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            tier.label.toUpperCase(),
+                            style: TextStyle(
+                              color: colors[0],
                               fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.4,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
                             ),
                           ),
                         ),
                       ),
-                    // ── Reward-ready badge ─────────────────────────────────
+                    // Reward-ready badge
                     if (widget.isRewardReady)
                       Positioned(
-                        top: 6,
-                        left: 6,
+                        top: 10,
+                        left: 10,
                         child: AnimatedBuilder(
                           animation: _pulse,
                           builder: (_, __) => Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 3,
+                              horizontal: 8,
+                              vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withAlpha(120),
+                              color: const Color(0xFFFFD700),
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: const Color(
-                                  0xFFFFD700,
-                                ).withAlpha((_pulse.value * 220).toInt()),
-                                width: 1.2,
-                              ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(
-                                    0xFFFFD700,
-                                  ).withAlpha((_pulse.value * 100).toInt()),
-                                  blurRadius: 10 * _pulse.value,
-                                  spreadRadius: 1,
+                                  color: const Color(0xFFFFD700).withAlpha(
+                                      (100 * _pulse.value).toInt()),
+                                  blurRadius: 8 * _pulse.value,
+                                  spreadRadius: 2 * _pulse.value,
                                 ),
                               ],
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                ShaderMask(
-                                  shaderCallback: (b) => LinearGradient(
-                                    colors: const [
-                                      Color(0xFFFFD700),
-                                      Colors.white,
-                                    ],
-                                    stops: [0.0, _pulse.value],
-                                  ).createShader(b),
-                                  child: const Icon(
-                                    Icons.card_giftcard_rounded,
-                                    color: Colors.white,
-                                    size: 10,
-                                  ),
+                                const Icon(
+                                  Icons.stars_rounded,
+                                  color: Colors.black,
+                                  size: 12,
                                 ),
-                                const Gap(3),
+                                const Gap(4),
                                 const Text(
-                                  '¡Canjea!',
+                                  '¡CANJEA!',
                                   style: TextStyle(
-                                    color: Color(0xFFFFD700),
+                                    color: Colors.black,
                                     fontSize: 9,
                                     fontWeight: FontWeight.w900,
-                                    letterSpacing: 0.2,
                                   ),
                                 ),
                               ],
@@ -561,31 +566,76 @@ class _FavCardState extends State<_FavCard>
               Expanded(
                 flex: 3,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
                         widget.commerce.name,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.2,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const Gap(2),
-                      Text(
-                        widget.commerce.category,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.outline,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_rounded,
+                            size: 10,
+                            color: colorScheme.outline,
+                          ),
+                          const Gap(3),
+                          Expanded(
+                            child: Text(
+                              widget.commerce.city ?? 'Local',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.outline,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
-                      const Gap(6),
-                      // Stamp dots
-                      _StampDots(stamps: stamps, accentColor: colors[0]),
+                      const Gap(8),
+                      // Stamp progress indicator
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                              child: FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: fill,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(colors: colors),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Gap(8),
+                          Text(
+                            '$stamps/$maxStamps',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 10,
+                              color: colors[0],
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -597,6 +647,7 @@ class _FavCardState extends State<_FavCard>
     );
   }
 }
+
 
 // ── Arc progress ring ─────────────────────────────────────────────────────────
 class _ArcProgress extends StatelessWidget {

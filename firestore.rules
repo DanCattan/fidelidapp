@@ -76,11 +76,14 @@ service cloud.firestore {
       allow create: if isAuthenticated() && request.resource.data.owner_id == request.auth.uid;
 
       // Update: commerce owner, but subscription fields are server-managed.
-      allow update: if hasCommerceRole()
-        && resource.data.owner_id == request.auth.uid
-        && doesNotChange('subscription_status')
-        && doesNotChange('subscription_expiry')
-        && doesNotChange('owner_id');
+      // NOTE: We allow any authenticated user to update ONLY the 'likes_count' field
+      // to support atomic increments from the client app.
+      allow update: if (isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys() == ['likes_count'].toSet())
+        || (hasCommerceRole()
+            && resource.data.owner_id == request.auth.uid
+            && doesNotChange('subscription_status')
+            && doesNotChange('subscription_expiry')
+            && doesNotChange('owner_id'));
 
       allow delete: if false;
 

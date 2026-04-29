@@ -140,7 +140,7 @@ class _ConfettiPainter extends CustomPainter {
       canvas.translate(p.x, p.y);
       canvas.rotate(p.angle);
       
-      paint.color = p.color.withOpacity(opacity.clamp(0.0, 1.0));
+      paint.color = p.color.withValues(alpha: opacity.clamp(0.0, 1.0));
       
       // Draw a small rounded rect representing confetti
       canvas.drawRRect(

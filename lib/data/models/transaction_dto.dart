@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import 'package:fidelidapp/domain/entities/loyalty_transaction.dart';
 import 'package:fidelidapp/domain/entities/transaction_type.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' as cf;
 import 'package:json_annotation/json_annotation.dart';
 
 part 'transaction_dto.g.dart';
@@ -43,7 +44,8 @@ class TransactionDto {
 
   final int points;
 
-  final String timestamp;
+  @JsonKey(name: 'created_at')
+  final dynamic timestamp;
 
   @JsonKey(name: 'reward_id')
   final String? rewardId;
@@ -53,15 +55,28 @@ class TransactionDto {
   Map<String, dynamic> toJson() => _$TransactionDtoToJson(this);
 
   /// Maps to [LoyaltyTransaction] domain entity.
-  LoyaltyTransaction toEntity() => LoyaltyTransaction(
-    id: id,
-    clientId: clientId,
-    programId: programId,
-    commerceId: commerceId,
-    type: TransactionType.fromString(type),
-    points: points,
-    timestamp: DateTime.parse(timestamp),
-    rewardId: rewardId,
-    description: description ?? '',
-  );
+  LoyaltyTransaction toEntity() {
+    DateTime parsedDate;
+    if (timestamp is cf.Timestamp) {
+      parsedDate = (timestamp as cf.Timestamp).toDate();
+    } else if (timestamp is String) {
+      parsedDate = DateTime.tryParse(timestamp as String) ?? DateTime.now();
+    } else if (timestamp is DateTime) {
+      parsedDate = timestamp as DateTime;
+    } else {
+      parsedDate = DateTime.now();
+    }
+
+    return LoyaltyTransaction(
+      id: id,
+      clientId: clientId,
+      programId: programId,
+      commerceId: commerceId,
+      type: TransactionType.fromString(type),
+      points: points,
+      timestamp: parsedDate,
+      rewardId: rewardId,
+      description: description ?? '',
+    );
+  }
 }

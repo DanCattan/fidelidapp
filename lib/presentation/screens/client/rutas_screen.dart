@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:fidelidapp/core/services/location_service.dart';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
@@ -212,9 +214,20 @@ class _RutasScreenState extends ConsumerState<RutasScreen>
                   ),
                 ),
                 data: (allCommerces) {
-                  final commerces = allCommerces
-                      .where((c) => c.category == _selectedCategory)
-                      .toList();
+                  final userCity = ref.watch(userLocationProvider).value?.city.trim().toLowerCase() ?? '';
+                  
+                  final commerces = allCommerces.where((c) {
+                    final categoryMatch = c.category == _selectedCategory;
+                    final commerceCity = (c.city ?? '').trim().toLowerCase();
+                    
+                    // Robust city match: ignore if either is empty
+                    bool cityMatch = false;
+                    if (commerceCity.isNotEmpty && userCity.isNotEmpty) {
+                      cityMatch = commerceCity == userCity;
+                    }
+                    
+                    return categoryMatch && cityMatch;
+                  }).toList();
                   final visitedIds =
                       progressAsync.asData?.value
                           .map((p) => p.commerceId)

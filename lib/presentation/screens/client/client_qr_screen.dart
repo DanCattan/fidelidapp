@@ -41,9 +41,10 @@ class _ClientQrScreenState extends ConsumerState<ClientQrScreen> {
     // Fetch initial token and location
     _fetchQrToken();
 
-    // Refresh the QR code token every 4 minutes and 50 seconds (290s)
-    // to ensure it never expires while displaying (expires in 5 minutes)
-    _fetchTimer = Timer.periodic(const Duration(seconds: 290), (_) {
+    // Refresh the QR code token every 30 seconds to invalidate screenshots.
+    // Each refresh generates a new server-side nonce (jti), making
+    // captured QR codes useless after ~30 seconds.
+    _fetchTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _fetchQrToken();
     });
 
@@ -57,6 +58,8 @@ class _ClientQrScreenState extends ConsumerState<ClientQrScreen> {
     });
   }
 
+  DateTime? _lastGpsFetch;
+
   Future<void> _fetchQrToken() async {
     if (!mounted) return;
 
@@ -66,15 +69,24 @@ class _ClientQrScreenState extends ConsumerState<ClientQrScreen> {
     });
 
     try {
-      final Future<Position?> positionFuture = Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.low,
-          timeLimit: Duration(seconds: 3),
-        ),
-      ).then((p) => p as Position?).catchError((e) {
-        AppLogger.w(_tag, 'Location fetch timed out or failed: $e');
-        return null;
-      });
+      // Only re-fetch GPS every 60 seconds to save battery
+      final shouldRefreshGps = _lastGpsFetch == null ||
+          DateTime.now().difference(_lastGpsFetch!).inSeconds > 60;
+
+      Future<Position?> positionFuture;
+      if (shouldRefreshGps) {
+        positionFuture = Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low,
+            timeLimit: Duration(seconds: 3),
+          ),
+        ).then((p) => p as Position?).catchError((e) {
+          AppLogger.w(_tag, 'Location fetch timed out or failed: $e');
+          return _currentPosition; // Reuse last known position
+        });
+      } else {
+        positionFuture = Future.value(_currentPosition);
+      }
 
       // Execute Location fetch and Token fetch in parallel to save time
       final results = await Future.wait([
@@ -86,22 +98,26 @@ class _ClientQrScreenState extends ConsumerState<ClientQrScreen> {
       final result = results[1] as HttpsCallableResult;
 
       if (mounted) {
+        if (position != null && shouldRefreshGps) {
+          _lastGpsFetch = DateTime.now();
+        }
+
         setState(() {
-          _currentPosition = position;
+          _currentPosition = position ?? _currentPosition;
           _secureToken = result.data['token'] as String;
           _qrPayloadCache = jsonEncode({
             'tkn': _secureToken,
             'act': 'scan',
             'lat': _currentPosition?.latitude,
             'lng': _currentPosition?.longitude,
+            'mk': _currentPosition?.isMocked == true, // Mock-location flag
             'ts': DateTime.now().millisecondsSinceEpoch,
           });
           _expiresAt = DateTime.fromMillisecondsSinceEpoch(
             result.data['expiresAt'] as int,
           );
           _remainingSeconds = _expiresAt!.difference(DateTime.now()).inSeconds;
-          // Substract a tiny buffer so it reaches 0 exactly when fetch is triggered
-          if (_remainingSeconds > 290) _remainingSeconds = 290;
+          if (_remainingSeconds > 30) _remainingSeconds = 30;
           _isLoadingToken = false;
         });
         AppLogger.i(_tag, 'Fetched new QR Token. Expires at: $_expiresAt');
@@ -155,7 +171,7 @@ class _ClientQrScreenState extends ConsumerState<ClientQrScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Este código te identifica de forma segura. Se actualiza automáticamente cada 5 minutos utilizando criptografía de un solo uso.',
+                'Este código te identifica de forma segura. Se actualiza automáticamente cada 30 segundos para máxima protección.',
                 style: theme.textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),

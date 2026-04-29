@@ -33,6 +33,7 @@ import * as crypto from "crypto";
 const QR_SECRET_KEY = process.env.QR_SECRET_KEY || "DEV_SECRET_KEY_123_DO_NOT_USE_IN_PROD!";
 
 export const generateQrToken = functions.https.onCall(
+    { memory: "128MiB", maxInstances: 50 },
     async (request) => {
         if (!request.auth) {
             throw new functions.https.HttpsError("unauthenticated", "Se requiere autenticación.");
@@ -40,7 +41,7 @@ export const generateQrToken = functions.https.onCall(
 
         const clientId = request.auth.uid;
         const { action, programId, rewardId } = (request.data || {}) as {
-            action?: 'redeem',
+            action?: 'redeem' | 'donate',
             programId?: string,
             rewardId?: string
         };
@@ -48,10 +49,13 @@ export const generateQrToken = functions.https.onCall(
         console.log(`[generateQrToken] User ${clientId} requested token for: ${action || 'earn'}`);
 
         const expiresAt = Date.now() + 300000; // 5 minutes
+        // Cryptographic nonce — unique per token, used for anti-replay
+        const jti = crypto.randomBytes(16).toString("hex");
 
         const payload = {
             client_id: clientId,
             expires_at: expiresAt,
+            jti,
             action: action || 'earn',
             program_id: programId || null,
             reward_id: rewardId || null,
@@ -74,6 +78,7 @@ export const generateQrToken = functions.https.onCall(
 // Supported types:
 //   - 'earn': adds points to a client from a purchase
 //   - 'redeem': deducts points for a reward, decrements stock
+//   - 'donate': (Alias for redeem with donation intent)
 //
 // Security:
 //   - Requires Firebase Auth (context.auth is enforced by the SDK).
@@ -82,6 +87,7 @@ export const generateQrToken = functions.https.onCall(
 //   - Uses a Firestore Transaction for atomic read-then-write.
 // ─────────────────────────────────────────────────────────────────────────────
 export const processTransaction = functions.https.onCall(
+    { memory: "256MiB", maxInstances: 100 },
     async (request) => {
         console.log("-> processTransaction START. Data:", JSON.stringify(request.data));
         // 1. Auth guard
@@ -96,7 +102,7 @@ export const processTransaction = functions.https.onCall(
 
         const { type, qrToken, programId, pointsAmount, rewardId } =
             request.data as {
-                type: "earn" | "redeem";
+                type: "earn" | "redeem" | "donate";
                 qrToken: string;
                 programId: string;
                 pointsAmount?: number;
@@ -118,6 +124,7 @@ export const processTransaction = functions.https.onCall(
         let actualToken = normalizedTokenInput;
         let clientLat: number | undefined;
         let clientLng: number | undefined;
+        let clientMockLocation = false;
 
         // Robustness: If the token is a JSON string (typical error when sending full QR payload), try to parse it
         if (normalizedTokenInput.startsWith("{") && normalizedTokenInput.endsWith("}")) {
@@ -127,7 +134,8 @@ export const processTransaction = functions.https.onCall(
                     actualToken = parsed.tkn;
                     clientLat = parsed.lat;
                     clientLng = parsed.lng;
-                    console.log(`[processTransaction] Extracted token: "${actualToken}" (Lat: ${clientLat}, Lng: ${clientLng})`);
+                    clientMockLocation = parsed.mk === true;
+                    console.log(`[processTransaction] Extracted token: "${actualToken}" (Lat: ${clientLat}, Lng: ${clientLng}, Mock: ${clientMockLocation})`);
                 }
             } catch (e) {
                 console.log(`[processTransaction] Failed to parse token input as JSON: ${e}`);
@@ -170,19 +178,48 @@ export const processTransaction = functions.https.onCall(
             throw new functions.https.HttpsError("invalid-argument", "El código QR está incompleto.");
         }
 
-        // ── Expiration Check ───────────────────────────────────────────────
-        if (expiresAtMs < Date.now()) {
-            console.log(`!! processTransaction: Token expired for client ${clientId}`);
+        // ── Expiration Check (with ±2min clock-skew tolerance) ──────────────
+        const serverNow = Date.now();
+        const CLOCK_SKEW_MS = 120000; // 2 minutes
+        if (expiresAtMs + CLOCK_SKEW_MS < serverNow) {
+            console.log(`!! processTransaction: Token expired for client ${clientId}. Expired at ${expiresAtMs}, server now ${serverNow}`);
             throw new functions.https.HttpsError(
                 "permission-denied",
                 "El código QR ha expirado. Genera uno nuevo en tu app."
             );
         }
 
+        // ── Anti-Replay: Nonce (JTI) Check ─────────────────────────────────
+        // Each token carries a unique jti. We check BEFORE the transaction
+        // to fail fast, then atomically write inside the transaction.
+        const tokenJti = tokenData.jti as string | undefined;
+        if (tokenJti) {
+            const usedTokenRef = db.collection("used_tokens").doc(tokenJti);
+            const usedSnap = await usedTokenRef.get();
+            if (usedSnap.exists) {
+                console.log(`!! processTransaction: REPLAY DETECTED. JTI: ${tokenJti}`);
+                throw new functions.https.HttpsError(
+                    "already-exists",
+                    "Este código QR ya fue usado. Genera uno nuevo."
+                );
+            }
+        }
+
         const programRef = db.collection("loyalty_programs").doc(programId);
 
         try {
             return await db.runTransaction(async (tx) => {
+                // ── Atomically mark token as used (anti-replay) ────────────
+                if (tokenJti) {
+                    const usedTokenRef = db.collection("used_tokens").doc(tokenJti);
+                    tx.set(usedTokenRef, {
+                        client_id: clientId,
+                        used_at: new Date(),
+                        // TTL: Firestore TTL policy can auto-delete after 10 min
+                        expires_at: new Date(serverNow + 600000),
+                    });
+                }
+
                 const programSnap = await tx.get(programRef);
 
                 // ── Validate Program Existence ─────────────────────────────────────
@@ -199,11 +236,15 @@ export const processTransaction = functions.https.onCall(
                 console.log(`[DEBUG] Token validated for client: ${clientId}. Action: ${tokenData.action}`);
                 
                 // ── Intent validation ───────────────────────────────────────────────
-                if (type === "redeem") {
-                    if (tokenData.action !== "redeem") {
+                const isRedemptionType = type === "redeem" || type === "donate";
+                
+                if (isRedemptionType) {
+                    // Check if token action matches the requested transaction intent
+                    const validActions = ["redeem", "donate"];
+                    if (!validActions.includes(tokenData.action)) {
                         throw new functions.https.HttpsError(
                             "permission-denied",
-                            "Este código QR es para sellos, no para canjes."
+                            "Este código QR es para sellos, no para canjes/donaciones."
                         );
                     }
                     if (tokenData.reward_id !== rewardId) {
@@ -219,10 +260,10 @@ export const processTransaction = functions.https.onCall(
                         );
                     }
                 } else if (type === "earn") {
-                    if (tokenData.action === "redeem") {
+                    if (tokenData.action === "redeem" || tokenData.action === "donate") {
                         throw new functions.https.HttpsError(
                             "permission-denied",
-                            "Este código QR es para un canje, no para ganar sellos."
+                            "Este código QR es para un canje o donación, no para ganar sellos."
                         );
                     }
                 }
@@ -256,14 +297,22 @@ export const processTransaction = functions.https.onCall(
                 // ── Geolocation Verification ──────────────────────────────────────
                 // If location data was provided in the QR payload, verify it
                 if (clientLat != null && clientLng != null) {
+                    // ── Mock Location Detection ────────────────────────────
+                    const isMock = (commerce.is_mock === true) || (programData.is_mock === true);
+                    if (clientMockLocation && !isMock) {
+                        console.log(`!! processTransaction: MOCK LOCATION DETECTED for client ${clientId}`);
+                        throw new functions.https.HttpsError(
+                            "permission-denied",
+                            "Se detectó una ubicación falsa. Por favor desactiva las aplicaciones de ubicación simulada."
+                        );
+                    }
+
                     const commerceLat = commerce.latitude as number | undefined;
                     const commerceLng = commerce.longitude as number | undefined;
 
                     if (commerceLat != null && commerceLng != null) {
                         const distance = _getDistance(clientLat, clientLng, commerceLat, commerceLng);
                         console.log(`[processTransaction] Distance check: ${distance.toFixed(1)}m`);
-
-                        const isMock = (commerce.is_mock === true) || (programData.is_mock === true);
 
                         if (distance > 500 && !isMock) {
                             console.log(`!! processTransaction: Location fail. Distance: ${distance.toFixed(1)}m`);
@@ -564,8 +613,8 @@ export const processTransaction = functions.https.onCall(
                         } : null
                     };
 
-                } else if (type === "redeem") {
-                    // ── Redeem ──────────────────────────────────────────────────────
+                } else if (isRedemptionType) {
+                    // ── Redeem / Donate ──────────────────────────────────────────────────────
                     if (!rewardId) {
                         throw new functions.https.HttpsError(
                             "invalid-argument",
@@ -573,14 +622,13 @@ export const processTransaction = functions.https.onCall(
                         );
                     }
 
+                    const isDonation = type === "donate" || tokenData.action === "donate";
+
                     const programData = programSnap.data()!;
                     const rewards = (programData.rewards || []) as any[];
                     console.log(`[DEBUG] Looking for rewardId: ${rewardId}`);
-                    console.log(`[DEBUG] Available rewards in array: ${JSON.stringify(rewards.map((r: any) => ({ id: r.id, is_active: r.is_active, name: r.name })))}`);
 
                     const reward = rewards.find((r: any) => r.id === rewardId);
-                    console.log(`[DEBUG] Found reward match: ${JSON.stringify(reward)}`);
-
                     if (!reward || !reward.is_active) {
                         throw new functions.https.HttpsError(
                             "not-found",
@@ -607,8 +655,29 @@ export const processTransaction = functions.https.onCall(
                             "Sellos insuficientes en este comercio para canjear esta recompensa."
                         );
                     }
+
+                    // ── Redemption Cooldown ─────────────────────────────────
+                    // Commerce-configurable wait time between redeems/donates
+                    const redeemCooldownMin = (commerce.cooldown_minutes as number) || 0;
+                    if (redeemCooldownMin > 0) {
+                        const lastRedeemDate = progressData.last_redeem_date as string | undefined;
+                        if (lastRedeemDate) {
+                            const lastRedeemMs = new Date(lastRedeemDate).getTime();
+                            const minutesSinceRedeem = (serverNow - lastRedeemMs) / (1000 * 60);
+                            if (minutesSinceRedeem < redeemCooldownMin) {
+                                const remaining = Math.ceil(redeemCooldownMin - minutesSinceRedeem);
+                                const timeLabel = remaining >= 60
+                                    ? `${Math.ceil(remaining / 60)} hora${Math.ceil(remaining / 60) !== 1 ? 's' : ''}`
+                                    : `${remaining} minuto${remaining !== 1 ? 's' : ''}`;
+                                throw new functions.https.HttpsError(
+                                    "failed-precondition",
+                                    `Debes esperar ${timeLabel} para tu próximo canje en este comercio.`
+                                );
+                            }
+                        }
+                    }
                     
-                    if (stock !== -1 && stock <= 0) {
+                    if (!isDonation && stock !== -1 && stock <= 0) {
                         throw new functions.https.HttpsError(
                             "resource-exhausted",
                             "Esta recompensa está agotada."
@@ -617,13 +686,16 @@ export const processTransaction = functions.https.onCall(
 
                     const newStamps = currentStamps - cost;
 
-                    // Deduct local commerce stamps ONLY
+                    // Deduct local commerce stamps + record redemption timestamp
                     tx.update(progressRef, {
                         current_stamps: newStamps,
-                        redemptions_count: (progressData.redemptions_count as number || 0) + 1
+                        redemptions_count: (progressData.redemptions_count as number || 0) + 1,
+                        last_redeem_date: new Date(serverNow).toISOString(),
                     });
 
-                    // Decrement stock (if not unlimited)
+                    // Decrement stock (if not unlimited and NOT a donation)
+                    // Note: Usually donations might still decrement stock, but it depends on policy.
+                    // For now, let's decrement stock if it's not unlimited.
                     if (stock !== -1) {
                         const updatedRewards = rewards.map(r => r.id === rewardId ? { ...r, stock: stock - 1 } : r);
                         tx.update(programRef, { rewards: updatedRewards });
@@ -636,49 +708,53 @@ export const processTransaction = functions.https.onCall(
                         client_id: clientId,
                         commerce_id: commerceId,
                         program_id: programId,
-                        type: "redeem",
+                        type: isDonation ? "donate" : "redeem",
                         points: -cost,
-                        description: `Canjeado: ${reward.name}`,
+                        description: isDonation ? `Donado: ${reward.name}` : `Canjeado: ${reward.name}`,
                         reward_id: rewardId,
+                        is_donation: isDonation,
                         created_at: new Date(),
                     });
 
-                    // ── Notifications for redeem ────────────────────────────────
-                    // 1. Notify CLIENT about the redemption
+                    // ── Notifications for redeem / donate ────────────────────────────────
+                    // 1. Notify CLIENT
                     const redeemClientNotifRef = clientRef.collection("notifications").doc();
                     tx.set(redeemClientNotifRef, {
                         id: redeemClientNotifRef.id,
-                        title: `🎉 Canjeaste: ${reward.name}`,
-                        body: `En ${commerce.name || 'el comercio'}. Tienes ${newStamps} sellos restantes.`,
-                        type: 'reward',
+                        title: isDonation ? `❤️ Donaste: ${reward.name}` : `🎉 Canjeaste: ${reward.name}`,
+                        body: isDonation 
+                            ? `¡Gracias por tu generosidad en ${commerce.name}! Tienes ${newStamps} sellos.`
+                            : `En ${commerce.name || 'el comercio'}. Tienes ${newStamps} sellos restantes.`,
+                        type: isDonation ? 'donation' : 'reward',
                         created_at: new Date().toISOString(),
                         is_read: false,
                         related_id: commerceId,
                     });
 
-                    // 2. Notify COMMERCE about client redemption
+                    // 2. Notify COMMERCE
                     const redeemCommerceNotifRef = db.collection("commerces").doc(commerceId).collection("notifications").doc();
                     const redeemClientName = clientSnap.exists
                         ? (clientSnap.data()!.display_name as string || 'Un cliente')
                         : 'Un cliente';
                     tx.set(redeemCommerceNotifRef, {
                         id: redeemCommerceNotifRef.id,
-                        title: `${redeemClientName} canjeó: ${reward.name}`,
-                        body: `Se usaron ${cost} sello${cost !== 1 ? 's' : ''}. Stock restante: ${stock === -1 ? 'ilimitado' : stock - 1}.`,
-                        type: 'redeem',
+                        title: isDonation ? `❤️ ${redeemClientName} DONÓ: ${reward.name}` : `${redeemClientName} canjeó: ${reward.name}`,
+                        body: isDonation
+                            ? `El cliente decidió donar su recompensa. Se usaron ${cost} sellos.`
+                            : `Se usaron ${cost} sello${cost !== 1 ? 's' : ''}. Stock restante: ${stock === -1 ? 'ilimitado' : stock - 1}.`,
+                        type: isDonation ? 'donate' : 'redeem',
                         created_at: new Date().toISOString(),
                         is_read: false,
                         client_id: clientId,
                         client_name: redeemClientName,
                     });
 
-                    // Firebase backend now uses crypto signatures. Token has no DB representations, logic ends here.
-
-                    console.log("<- processTransaction SUCCESS (Redeem).");
+                    console.log(`<- processTransaction SUCCESS (${isDonation ? 'Donate' : 'Redeem'}).`);
                     return { 
                         success: true, 
                         newTotal: currentPoints, 
                         rewardName: reward.name,
+                        isDonation: isDonation,
                         clientId,
                         transactionId: txRef.id 
                     };
@@ -708,6 +784,7 @@ export const processTransaction = functions.https.onCall(
 // Returns the current status so the app can react (show paywall etc.).
 // ─────────────────────────────────────────────────────────────────────────────
 export const validateSubscription = functions.https.onCall(
+    { memory: "128MiB", maxInstances: 30 },
     async (request) => {
         console.log("-> validateSubscription START. Data:", JSON.stringify(request.data));
         if (!request.auth) {
@@ -745,7 +822,7 @@ export const validateSubscription = functions.https.onCall(
 // client never calls validateSubscription.
 // ─────────────────────────────────────────────────────────────────────────────
 export const onSubscriptionExpired = functions.scheduler.onSchedule(
-    "every 60 minutes",
+    { schedule: "every 60 minutes", memory: "128MiB", maxInstances: 1 },
     async () => {
         const now = new Date();
 
@@ -763,6 +840,34 @@ export const onSubscriptionExpired = functions.scheduler.onSchedule(
 
         await batch.commit();
         console.log(`Expired ${expiredQuery.size} subscriptions.`);
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// cleanupUsedTokens
+//
+// Scheduled function — runs every 30 minutes to purge expired used_tokens.
+// This keeps the anti-replay collection lean and prevents unbounded growth.
+// ─────────────────────────────────────────────────────────────────────────────
+export const cleanupUsedTokens = functions.scheduler.onSchedule(
+    { schedule: "every 30 minutes", memory: "128MiB", maxInstances: 1 },
+    async () => {
+        const now = new Date();
+        const expiredQuery = await db
+            .collection("used_tokens")
+            .where("expires_at", "<=", now)
+            .limit(500)
+            .get();
+
+        if (expiredQuery.empty) {
+            console.log("[cleanupUsedTokens] No expired tokens to purge.");
+            return;
+        }
+
+        const batch = db.batch();
+        expiredQuery.docs.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+        console.log(`[cleanupUsedTokens] Purged ${expiredQuery.size} expired tokens.`);
     }
 );
 

@@ -34,13 +34,13 @@ class ClientDto {
   
   /// Creates a [ClientDto].
   const ClientDto({
-    required this.id,
-    required this.userId,
-    required this.displayName,
-    required this.email,
-    required this.totalPoints,
-    required this.tier,
-    required this.joinedAt,
+    this.id,
+    this.userId,
+    this.displayName,
+    this.email,
+    this.totalPoints,
+    this.tier,
+    this.joinedAt,
     this.firstName,
     this.lastName,
     this.phone,
@@ -49,24 +49,24 @@ class ClientDto {
     this.unlockedAchievements = const [],
   });
 
-  final String id;
+  final String? id;
 
   @JsonKey(name: 'user_id')
-  final String userId;
+  final String? userId;
 
   @JsonKey(name: 'display_name')
-  final String displayName;
+  final String? displayName;
 
-  final String email;
+  final String? email;
 
   @JsonKey(name: 'total_points')
-  final int totalPoints;
+  final int? totalPoints;
 
   /// Tier string: 'bronze' | 'silver' | 'gold' | 'platinum'
-  final String tier;
+  final String? tier;
 
   @JsonKey(name: 'joined_at')
-  final String joinedAt;
+  final String? joinedAt;
 
   @JsonKey(name: 'first_name')
   final String? firstName;
@@ -88,19 +88,22 @@ class ClientDto {
   Map<String, dynamic> toJson() => _$ClientDtoToJson(this);
 
   /// Maps to [Client] domain entity.
-  Client toEntity() => Client(
-    id: id,
-    userId: userId,
-    displayName: displayName,
-    email: email,
-    totalPoints: totalPoints,
-    tier: ClientTier.fromPoints(totalPoints),
-    joinedAt: DateTime.parse(joinedAt),
-    firstName: firstName,
-    lastName: lastName,
-    phone: phone,
-    birthDate: birthDate != null ? DateTime.tryParse(birthDate!)?.toUtc() : null,
-    photoUrl: photoUrl,
-    unlockedAchievements: unlockedAchievements,
-  );
+  Client toEntity() {
+    final points = totalPoints ?? 0;
+    return Client(
+      id: id ?? '',
+      userId: userId ?? '',
+      displayName: displayName ?? 'Usuario',
+      email: email ?? '',
+      totalPoints: points,
+      tier: ClientTier.fromPoints(points),
+      joinedAt: joinedAt != null ? (DateTime.tryParse(joinedAt!) ?? DateTime.now()) : DateTime.now(),
+      firstName: firstName,
+      lastName: lastName,
+      phone: phone,
+      birthDate: birthDate != null ? DateTime.tryParse(birthDate!)?.toUtc() : null,
+      photoUrl: photoUrl,
+      unlockedAchievements: unlockedAchievements,
+    );
+  }
 }

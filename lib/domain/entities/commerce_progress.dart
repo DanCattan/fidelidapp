@@ -17,6 +17,7 @@ class CommerceProgress {
     this.hasLiked = false,
     this.currentStreak = 0,
     this.lastTransactionDate,
+    this.receivedGiftsIds = const [],
   });
 
   /// The ID of the client user.
@@ -46,6 +47,9 @@ class CommerceProgress {
   /// The timestamp of the user's last received stamp/reward.
   final DateTime? lastTransactionDate;
 
+  /// List of IDs of surprise gifts already received by the user in this commerce.
+  final List<String> receivedGiftsIds;
+
   // ── Business Rules ─────────────────────────────────────────────────────────
 
   /// Computes the correct [CommerceTier] given an EXP amount.
@@ -74,6 +78,7 @@ class CommerceProgress {
     bool? hasLiked,
     int? currentStreak,
     DateTime? lastTransactionDate,
+    List<String>? receivedGiftsIds,
   }) {
     return CommerceProgress(
       clientId: clientId ?? this.clientId,
@@ -85,6 +90,7 @@ class CommerceProgress {
       hasLiked: hasLiked ?? this.hasLiked,
       currentStreak: currentStreak ?? this.currentStreak,
       lastTransactionDate: lastTransactionDate ?? this.lastTransactionDate,
+      receivedGiftsIds: receivedGiftsIds ?? this.receivedGiftsIds,
     );
   }
 
@@ -94,13 +100,31 @@ class CommerceProgress {
       other is CommerceProgress &&
           runtimeType == other.runtimeType &&
           clientId == other.clientId &&
-          commerceId == other.commerceId;
+          commerceId == other.commerceId &&
+          totalExp == other.totalExp &&
+          currentTier == other.currentTier &&
+          currentStamps == other.currentStamps &&
+          redemptionsCount == other.redemptionsCount &&
+          hasLiked == other.hasLiked &&
+          currentStreak == other.currentStreak &&
+          lastTransactionDate == other.lastTransactionDate &&
+          receivedGiftsIds == other.receivedGiftsIds;
 
   @override
-  int get hashCode => clientId.hashCode ^ commerceId.hashCode;
+  int get hashCode => 
+      clientId.hashCode ^ 
+      commerceId.hashCode ^
+      totalExp.hashCode ^
+      currentTier.hashCode ^
+      currentStamps.hashCode ^
+      redemptionsCount.hashCode ^
+      hasLiked.hashCode ^
+      currentStreak.hashCode ^
+      lastTransactionDate.hashCode ^
+      receivedGiftsIds.hashCode;
 
   @override
   String toString() =>
       'CommerceProgress(clientId: $clientId, commerceId: $commerceId, '
-      'tier: ${currentTier.name}, exp: $totalExp)';
+      'tier: ${currentTier.name}, exp: $totalExp, gifts: ${receivedGiftsIds.length})';
 }

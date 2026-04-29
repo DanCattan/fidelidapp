@@ -150,14 +150,14 @@ class _TierBenefitsConfigScreenState
                       decoration: InputDecoration(
                         hintText: 'Ej: 15% de descuento en café',
                         filled: true,
-                        fillColor: color.withOpacity(0.05),
+                        fillColor: color.withValues(alpha: 0.05),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: color.withOpacity(0.2)),
+                          borderSide: BorderSide(color: color.withValues(alpha: 0.2)),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: color.withOpacity(0.1)),
+                          borderSide: BorderSide(color: color.withValues(alpha: 0.1)),
                         ),
                       ),
                     ),

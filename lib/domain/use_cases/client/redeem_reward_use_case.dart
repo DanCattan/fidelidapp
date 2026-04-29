@@ -21,6 +21,7 @@ class RedeemRewardParams {
     required this.rewardId,
     required this.programId,
     required this.commerceId,
+    this.type = 'redeem',
   });
 
   /// The secure QR token provided by the client's scanner.
@@ -34,6 +35,9 @@ class RedeemRewardParams {
 
   /// Target Commerce associated to the program.
   final String commerceId;
+
+  /// Transaction type: 'redeem' or 'donate'.
+  final String type;
 }
 
 /// Initiates a reward redemption via the Cloud Function `processTransaction`.
@@ -57,7 +61,7 @@ final class RedeemRewardUseCase implements UseCase<Unit, RedeemRewardParams> {
         try {
           final callable = _functions.httpsCallable('processTransaction');
           await callable.call({
-            'type': 'redeem',
+            'type': params.type,
             'qrToken': params.qrToken,
             'rewardId': params.rewardId,
             'programId': params.programId,

@@ -182,7 +182,7 @@ final class AuthRepositoryImpl implements IAuthRepository {
           'owner_id': uid,
           'name': displayName,
           'category': 'General',
-          'subscription_status': 'trial',
+          'subscription_status': 'active',
           'subscription_expiry': DateTime.now()
               .add(const Duration(days: 14))
               .toUtc()
@@ -190,6 +190,7 @@ final class AuthRepositoryImpl implements IAuthRepository {
           'created_at': now,
           'accepts_donations': false,
           'has_points_system': false,
+          'cooldown_minutes': 1,
         });
 
         // Initialize a default Loyalty Program for the commerce
@@ -281,12 +282,19 @@ final class AuthRepositoryImpl implements IAuthRepository {
   /// Logic to ensure Firestore doc exists after social sign in.
   Future<Either<Failure, AppUser>> _handleSocialSignInResult(UserCredential credential) async {
     final user = credential.user;
-    if (user == null) return left(const AuthFailure('Error al obtener usuario.'));
+    if (user == null) {
+      AppLogger.e(_tag, 'Social Sign-In: User is null after credential sign-in.');
+      return left(const AuthFailure('Error al obtener usuario.'));
+    }
+
+    AppLogger.i(_tag, 'Handling social sign-in for UID: ${user.uid} (${user.email})');
 
     // Check if Firestore document exists
     final doc = await _firestore.collection('users').doc(user.uid).get();
     
     if (!doc.exists) {
+      AppLogger.i(_tag, 'User ${user.uid} does not exist in Firestore. Initializing new CLIENT profile.');
+      
       // Initialize a new default Client profile for social logins
       final now = DateTime.now().toUtc().toIso8601String();
       final displayName = user.displayName ?? user.email?.split('@').first ?? 'Invitado';
@@ -295,13 +303,17 @@ final class AuthRepositoryImpl implements IAuthRepository {
         id: user.uid,
         email: user.email ?? '',
         displayName: displayName,
-        role: UserRole.client.value,
+        role: UserRole.client.value, // This MUST be 'client'
         createdAt: now,
         hasCompletedOnboarding: false,
       );
 
       final batch = _firestore.batch();
+      
+      AppLogger.i(_tag, 'Batch: Setting users/${user.uid} with role: ${userDto.role}');
       batch.set(_firestore.collection('users').doc(user.uid), userDto.toJson());
+      
+      AppLogger.i(_tag, 'Batch: Creating clients/${user.uid} document');
       batch.set(_firestore.collection('clients').doc(user.uid), {
         'id': user.uid,
         'user_id': user.uid,
@@ -311,10 +323,20 @@ final class AuthRepositoryImpl implements IAuthRepository {
         'tier': 'bronze',
         'joined_at': now,
       });
-      await batch.commit();
+
+      try {
+        await batch.commit();
+        AppLogger.i(_tag, 'Successfully created new client profile for social user ${user.uid}');
+      } on Exception catch (e, st) {
+        AppLogger.e(_tag, 'Failed to create social user profile in Firestore', e, st);
+        return left(const ServerFailure('Error al crear perfil de usuario.'));
+      }
+
       return right(userDto.toEntity());
     }
 
+    AppLogger.i(_tag, 'User ${user.uid} already has a Firestore profile. Fetching existing data.');
+    
     // Doc exists, fetch normally
     return getCurrentUser().run();
   }

@@ -21,6 +21,7 @@ import 'package:fidelidapp/presentation/screens/dashboard/dashboard_screen.dart'
 import 'package:fidelidapp/presentation/screens/favorites/favorites_screen.dart';
 import 'package:fidelidapp/presentation/screens/history/advanced_history_screen.dart';
 import 'package:fidelidapp/presentation/screens/notifications/notifications_screen.dart';
+import 'package:fidelidapp/presentation/screens/home/home_screen.dart';
 import 'package:fidelidapp/presentation/screens/onboarding/client_setup_screen.dart';
 import 'package:fidelidapp/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:fidelidapp/presentation/screens/products/product_management_screen.dart';
@@ -133,7 +134,8 @@ GoRouter appRouter(Ref ref) {
           return user.isCommerce == true ? AppRoutes.commerceSetup : AppRoutes.clientSetup;
         }
 
-        if (!user.hasCompletedOnboarding && 
+        if (!user.isCommerce && 
+            !user.hasCompletedOnboarding && 
             !isOnboardingRoute && 
             !isOnboardingSetup &&
             !isAuthRoute) {
@@ -235,7 +237,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.registerCommerce,
         builder: (context, state) {
           final existing = state.extra as Commerce?;
-          return RegisterCommerceScreen(existingCommerce: existing);
+          return RegisterCommerceScreen(commerceToEdit: existing);
         },
       ),
       GoRoute(
@@ -270,7 +272,7 @@ GoRouter appRouter(Ref ref) {
             routes: [
               GoRoute(
                 path: '/main',
-                builder: (context, state) => const DashboardScreen(),
+                builder: (context, state) => const HomeScreen(),
               ),
             ],
           ),

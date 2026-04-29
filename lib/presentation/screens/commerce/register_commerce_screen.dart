@@ -1,1404 +1,795 @@
 // lib/presentation/screens/commerce/register_commerce_screen.dart
-// ─────────────────────────────────────────────────────────────────────────────
-// Brilliant multi-step form to register or edit a commerce profile.
-//
-// Steps:
-//   1. Identidad    – Name, Category, Description
-//   2. Ubicación    – Address, City, Phone, Website, Instagram
-//   3. Apariencia   – Logo URL, Banner URL, Brand Color
-//   4. Operaciones  – Opening Hours, Menu URL
-//
-// Features:
-//   • Live preview card that updates in real time
-//   • Strict form validation with user-friendly error messages
-//   • Role guard: only commerce users can access this screen
-//   • Saves to Firestore with proper error handling
-// ─────────────────────────────────────────────────────────────────────────────
-
-import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:ui';
+import 'package:fidelidapp/core/router/app_router.dart';
+import 'package:fidelidapp/core/utils/ui_helpers.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
-import 'package:fidelidapp/domain/entities/user_role.dart';
-import 'package:fidelidapp/domain/use_cases/auth/sign_up_use_case.dart';
+import 'package:fidelidapp/domain/entities/subscription_status.dart';
+import 'package:fidelidapp/domain/entities/subscription_tier.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:fidelidapp/presentation/widgets/commerce_card.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fidelidapp/domain/entities/subscription_tier.dart' as sub;
-import 'package:fidelidapp/core/services/location_service.dart';
+import 'package:fidelidapp/domain/entities/user_role.dart';
+import 'package:fidelidapp/domain/use_cases/auth/sign_up_use_case.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 
-// ── Category list ─────────────────────────────────────────────────────────────
+/// Cooldown options: label → minutes
+const _kCooldownOptions = {
+  'Sin límite': 0,
+  '1 hora': 60,
+  '2 horas': 120,
+  '4 horas': 240,
+  '8 horas': 480,
+  '12 horas': 720,
+  '24 horas': 1440,
+  '1 semana': 10080,
+};
+
+const _kCities = [
+  'Santiago',
+  'Valparaíso',
+  'Concepción',
+  'La Serena',
+  'Antofagasta',
+  'Temuco',
+  'Rancagua',
+  'Talca',
+  'Arica',
+  'Iquique',
+  'Puerto Montt',
+  'Valdivia',
+  'Osorno',
+  'Copiapó',
+  'Punta Arenas',
+];
 
 const _kCategories = [
   'Restaurante',
   'Cafetería',
-  'Bar',
-  'Pizzería',
-  'Sushi',
-  'Comida Rápida',
-  'Panadería',
-  'Heladería',
-  'Retail',
-  'Ropa',
-  'Calzado',
+  'Tienda de Ropa',
+  'Belleza y Salud',
   'Tecnología',
-  'Belleza',
-  'Salud',
-  'Mascotas',
-  'Gym / Fitness',
   'Servicios',
-  'Otro',
+  'Hogar',
+  'Otro'
 ];
-
-// ── Brand Color Palette ───────────────────────────────────────────────────────
 
 const _kBrandColors = [
-  Color(0xFFEF5350), // Red
-  Color(0xFFEC407A), // Pink
-  Color(0xFFAB47BC), // Purple
-  Color(0xFF5C6BC0), // Indigo
-  Color(0xFF42A5F5), // Blue
-  Color(0xFF26C6DA), // Cyan
-  Color(0xFF26A69A), // Teal
-  Color(0xFF66BB6A), // Green
-  Color(0xFFD4E157), // Lime
-  Color(0xFFFFCA28), // Amber
-  Color(0xFFFFA726), // Orange
-  Color(0xFF8D6E63), // Brown
-  Color(0xFF78909C), // Blue Grey
-  Color(0xFF212121), // Almost Black
+  Color(0xFFE63946),
+  Color(0xFFF4A261),
+  Color(0xFF2A9D8F),
+  Color(0xFF264653),
+  Color(0xFF8338EC),
+  Color(0xFFFF006E),
+  Color(0xFF3A86FF),
+  Color(0xFF000000),
 ];
 
-// ── Screen ───────────────────────────────────────────────────────────────────
-
 class RegisterCommerceScreen extends ConsumerStatefulWidget {
-  /// Pass an existing [Commerce] to enter edit mode.
-  const RegisterCommerceScreen({super.key, this.existingCommerce});
+  const RegisterCommerceScreen({super.key, this.commerceToEdit});
 
-  final Commerce? existingCommerce;
+  final Commerce? commerceToEdit;
 
   @override
-  ConsumerState<RegisterCommerceScreen> createState() =>
-      _RegisterCommerceScreenState();
+  ConsumerState<RegisterCommerceScreen> createState() => _RegisterCommerceScreenState();
 }
 
-class _RegisterCommerceScreenState
-    extends ConsumerState<RegisterCommerceScreen> {
-  final _pageController = PageController();
-  int _currentStep = 0;
-
-  // Step 1
-  final _authKey = GlobalKey<FormState>();
-  final _emailCtrl = TextEditingController();
-  final _passwordCtrl = TextEditingController();
-  
+class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen> {
   bool _isSubmitting = false;
   String? _errorMessage;
-  
-  final _nameKey = GlobalKey<FormState>();
+
+  // Form Keys
+  final _authKey = GlobalKey<FormState>();
+  final _identityKey = GlobalKey<FormState>();
+  final _locationKey = GlobalKey<FormState>();
+
+  // Controllers
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
-  String _selectedCategory = _kCategories.first;
-
-  // Step 2
-  final _locationKey = GlobalKey<FormState>();
   final _addressCtrl = TextEditingController();
-  final _cityCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
-  final _websiteCtrl = TextEditingController();
-  final _instagramCtrl = TextEditingController();
-
-  // Step 3
   final _logoCtrl = TextEditingController();
   final _bannerCtrl = TextEditingController();
+  final _scheduleDescCtrl = TextEditingController();
+  final _menuCtrl = TextEditingController();
+  final _instaCtrl = TextEditingController();
+  final _webCtrl = TextEditingController();
+  bool _acceptsDonations = false;
+  int _cooldownMinutes = 60;
+
+  String _selectedCategory = _kCategories.first;
+  String? _selectedCity;
   Color _brandColor = _kBrandColors.first;
 
-  // Step 4
-  final _operationsKey = GlobalKey<FormState>();
-  final _hoursCtrl = TextEditingController();
-  final _menuCtrl = TextEditingController();
-  TimeOfDay? _openTime;
-  TimeOfDay? _closeTime;
-
-  sub.SubscriptionTier _selectedTier = sub.SubscriptionTier.lite;
-
-  bool get _isEditMode => widget.existingCommerce != null;
+  bool get _isEditMode => widget.commerceToEdit != null;
 
   @override
   void initState() {
     super.initState();
-    final c = widget.existingCommerce;
-    if (c != null) {
+    if (_isEditMode) {
+      final c = widget.commerceToEdit!;
       _nameCtrl.text = c.name;
       _descCtrl.text = c.description ?? '';
-      _selectedCategory =
-          _kCategories.contains(c.category) ? c.category : _kCategories.last;
+      _selectedCategory = _kCategories.contains(c.category) ? c.category : 'Otro';
       _addressCtrl.text = c.address ?? '';
-      _cityCtrl.text = c.city ?? '';
       _phoneCtrl.text = c.phone ?? '';
-      _websiteCtrl.text = c.websiteUrl ?? '';
-      _instagramCtrl.text = c.instagramUrl ?? '';
       _logoCtrl.text = c.logoUrl ?? '';
       _bannerCtrl.text = c.bannerUrl ?? '';
+      _scheduleDescCtrl.text = c.openingHours ?? '';
       _menuCtrl.text = c.menuUrl ?? '';
-      _hoursCtrl.text = c.openingHours ?? '';
+      _instaCtrl.text = c.instagramUrl ?? '';
+      _webCtrl.text = c.websiteUrl ?? '';
+      _acceptsDonations = c.acceptsDonations;
+      _cooldownMinutes = c.cooldownMinutes;
+      
+      if (_kCities.contains(c.city)) {
+        _selectedCity = c.city;
+      }
+      
       if (c.brandColor != null) {
-        try {
-          final hex = c.brandColor!.replaceAll('#', '');
-          _brandColor = Color(int.parse('FF$hex', radix: 16));
-        } catch (_) {}
+        _brandColor = UiHelpers.getColorFromHex(c.brandColor!);
       }
-      if (c.openTime != null) {
-        final parts = c.openTime!.split(':');
-        if (parts.length == 2) {
-          _openTime = TimeOfDay(
-            hour: int.tryParse(parts[0]) ?? 0,
-            minute: int.tryParse(parts[1]) ?? 0,
-          );
-        }
-      }
-      if (c.closeTime != null) {
-        final parts = c.closeTime!.split(':');
-        if (parts.length == 2) {
-          _closeTime = TimeOfDay(
-            hour: int.tryParse(parts[0]) ?? 0,
-            minute: int.tryParse(parts[1]) ?? 0,
-          );
-        }
-      }
-      _selectedTier = c.subscriptionTier;
     }
-    // Rebuild on changes for live preview
+
+    // Listeners for live preview
     _nameCtrl.addListener(() => setState(() {}));
-    _logoCtrl.addListener(() => setState(() {}));
     _descCtrl.addListener(() => setState(() {}));
-    _addressCtrl.addListener(() => setState(() {}));
+    _logoCtrl.addListener(() => setState(() {}));
+    _bannerCtrl.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
-    _pageController.dispose();
     _emailCtrl.dispose();
-    _passwordCtrl.dispose();
+    _passCtrl.dispose();
     _nameCtrl.dispose();
     _descCtrl.dispose();
     _addressCtrl.dispose();
-    _cityCtrl.dispose();
     _phoneCtrl.dispose();
-    _websiteCtrl.dispose();
-    _instagramCtrl.dispose();
     _logoCtrl.dispose();
     _bannerCtrl.dispose();
-    _hoursCtrl.dispose();
+    _scheduleDescCtrl.dispose();
     _menuCtrl.dispose();
+    _instaCtrl.dispose();
+    _webCtrl.dispose();
     super.dispose();
   }
 
-  // ── Navigation ──────────────────────────────────────────────────────────────
-
-  Future<void> _goToStep(int step) async {
-    setState(() => _errorMessage = null);
-    await _pageController.animateToPage(
-      step,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeInOut,
-    );
-    setState(() => _currentStep = step);
-  }
-
-  bool _validateCurrentStep() {
-    switch (_currentStep) {
-      case 0:
-        bool authValid = true;
-        final user = ref.read(authProvider).asData?.value;
-        if (user == null) {
-          authValid = _authKey.currentState?.validate() ?? false;
-        }
-        return authValid && (_nameKey.currentState?.validate() ?? false);
-      case 1:
-        return _locationKey.currentState?.validate() ?? true;
-      case 3:
-        return _operationsKey.currentState?.validate() ?? true;
-      default:
-        return true;
-    }
-  }
-
-  Future<void> _next() async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    if (!_validateCurrentStep()) return;
-    if (_currentStep < 3) {
-      await _goToStep(_currentStep + 1);
-    } else {
-      await _submit();
-    }
-  }
-
-  void _back() {
-    if (_currentStep > 0) {
-      _goToStep(_currentStep - 1);
-    }
-  }
-
-  // ── Submit ──────────────────────────────────────────────────────────────────
-
   Future<void> _submit() async {
-    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
     });
 
-    String? result;
     try {
-      final argb = _brandColor.toARGB32();
-      final colorHex =
-          '#${argb.toRadixString(16).substring(2).toUpperCase()}';
+      // VALIDACIÓN INICIAL DE TODOS LOS FORMULARIOS
+      bool isAuthValid = true;
+      final isNewUser = ref.read(authProvider).asData?.value == null && !_isEditMode;
+      
+      if (isNewUser) {
+        isAuthValid = _authKey.currentState?.validate() ?? false;
+      }
+      
+      final isIdentityValid = _identityKey.currentState?.validate() ?? false;
+      final isLocationValid = _locationKey.currentState?.validate() ?? false;
 
-      final user = ref.read(authProvider).asData?.value;
-      String targetCommerceId = widget.existingCommerce?.id ?? '';
-      bool newlyCreated = false;
+      if (!isIdentityValid || !isLocationValid || (isNewUser && !isAuthValid) || _selectedCity == null) {
+        setState(() {
+          if (_selectedCity == null) {
+            _errorMessage = 'Por favor selecciona una ciudad.';
+          } else {
+            _errorMessage = 'Por favor revisa los campos en rojo.';
+          }
+          _isSubmitting = false;
+        });
+        return;
+      }
 
-      // 1. If not authenticated, we MUST sign up first
-      if (user == null) {
-        final email = _emailCtrl.text.trim();
-        final pwd = _passwordCtrl.text;
-        
-        if (email.isEmpty || pwd.isEmpty) {
-           setState(() {
-             _errorMessage = 'Paso 1 incompleto. Email y Contraseña requeridos.';
-             _isSubmitting = false;
-           });
-           return;
-        }
-
-        final authRes = await ref.read(authProvider.notifier).signUp(
+      // 1. SI ES NUEVO USUARIO, REGISTRAR PRIMERO
+      if (isNewUser) {
+        final error = await ref.read(authProvider.notifier).signUp(
           SignUpParams(
-            email: email,
-            password: pwd,
+            email: _emailCtrl.text.trim(),
+            password: _passCtrl.text.trim(),
             displayName: _nameCtrl.text.trim(),
             role: UserRole.commerce,
           ),
         );
 
-        if (authRes != null) {
-          result = authRes;
-        } else {
-          // After successful sign up, the state.value will be updated soon.
-          // We use the temporary UID until the stream catches up.
-          final newUid = FirebaseAuth.instance.currentUser?.uid;
-          if (newUid != null) {
-            targetCommerceId = newUid;
-            newlyCreated = true;
-          } else {
-            result = 'Error al obtener sesión tras registro.';
-          }
+        if (error != null) {
+          setState(() {
+            _errorMessage = error;
+            _isSubmitting = false;
+          });
+          return;
         }
         
-        if (result != null) {
-            setState(() { _errorMessage = result; _isSubmitting = false; });
-            return; // Exit early on auth error
-        }
-      } else {
-        targetCommerceId = widget.existingCommerce?.id ?? user.id;
+        // Damos tiempo a Firestore y al Router para sincronizar el UserRole y evitar el parpadeo
+        await Future.delayed(const Duration(milliseconds: 1500));
       }
 
-      // 2. Either update the existing/new dummy profile or create it if somehow missing.
-      // Since signUp creates a dummy commerce profile, we ALWAYS update after a new Auth.
-      if (_isEditMode || newlyCreated) {
-        result = await ref.read(commerceProvider.notifier).updateCommerceProfile(
-          commerceId: targetCommerceId,
+      final colorHex = '#${_brandColor.value.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+      
+      if (_isEditMode) {
+        await ref.read(commerceProvider.notifier).updateCommerceProfile(
+          commerceId: widget.commerceToEdit!.id,
           name: _nameCtrl.text.trim(),
+          description: _descCtrl.text.trim(),
           category: _selectedCategory,
-          description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
-          address: _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
-          city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
-          phone: _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
-          websiteUrl: _websiteCtrl.text.trim().isEmpty ? null : _websiteCtrl.text.trim(),
-          instagramUrl: _instagramCtrl.text.trim().isEmpty ? null : _instagramCtrl.text.trim(),
-          logoUrl: _logoCtrl.text.trim().isEmpty ? null : _logoCtrl.text.trim(),
-          bannerUrl: _bannerCtrl.text.trim().isEmpty ? null : _bannerCtrl.text.trim(),
-          menuUrl: _menuCtrl.text.trim().isEmpty ? null : _menuCtrl.text.trim(),
-          openingHours: _hoursCtrl.text.trim().isEmpty ? null : _hoursCtrl.text.trim(),
-          openTime: _openTime != null
-              ? '${_openTime!.hour.toString().padLeft(2, '0')}:${_openTime!.minute.toString().padLeft(2, '0')}'
-              : null,
-          closeTime: _closeTime != null
-              ? '${_closeTime!.hour.toString().padLeft(2, '0')}:${_closeTime!.minute.toString().padLeft(2, '0')}'
-              : null,
+          address: _addressCtrl.text.trim(),
+          city: _selectedCity!,
+          phone: _phoneCtrl.text.trim(),
+          logoUrl: _logoCtrl.text.trim(),
+          bannerUrl: _bannerCtrl.text.trim(),
           brandColor: colorHex,
-          subscriptionTier: _selectedTier,
+          openingHours: _scheduleDescCtrl.text.trim(),
+          menuUrl: _menuCtrl.text.trim(),
+          instagramUrl: _instaCtrl.text.trim(),
+          websiteUrl: _webCtrl.text.trim(),
+          acceptsDonations: _acceptsDonations,
+          cooldownMinutes: _cooldownMinutes,
         );
       } else {
-        result = await ref.read(commerceProvider.notifier).createCommerce(
+        // Obtenemos el ID del usuario actual para usarlo como ID del comercio
+        final userId = ref.read(authProvider).value?.id;
+        
+        // Usamos updateCommerceProfile si el documento ya fue creado por el AuthNotifier,
+        // o pasamos el userId a createCommerce si el Notifier lo soporta.
+        // Dado que AuthNotifier crea el esqueleto con el ID del usuario, usaremos ese ID.
+        await ref.read(commerceProvider.notifier).createCommerce(
+          id: userId, // Pasamos el ID para sobreescribir el esqueleto
           name: _nameCtrl.text.trim(),
           category: _selectedCategory,
-          subscriptionTier: _selectedTier,
-          description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
-          address: _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
-          city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
-          phone: _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
-          websiteUrl: _websiteCtrl.text.trim().isEmpty ? null : _websiteCtrl.text.trim(),
-          instagramUrl: _instagramCtrl.text.trim().isEmpty ? null : _instagramCtrl.text.trim(),
-          logoUrl: _logoCtrl.text.trim().isEmpty ? null : _logoCtrl.text.trim(),
-          bannerUrl: _bannerCtrl.text.trim().isEmpty ? null : _bannerCtrl.text.trim(),
-          menuUrl: _menuCtrl.text.trim().isEmpty ? null : _menuCtrl.text.trim(),
-          openingHours: _hoursCtrl.text.trim().isEmpty ? null : _hoursCtrl.text.trim(),
-          openTime: _openTime != null
-              ? '${_openTime!.hour.toString().padLeft(2, '0')}:${_openTime!.minute.toString().padLeft(2, '0')}'
-              : null,
-          closeTime: _closeTime != null
-              ? '${_closeTime!.hour.toString().padLeft(2, '0')}:${_closeTime!.minute.toString().padLeft(2, '0')}'
-              : null,
+          description: _descCtrl.text.trim(),
+          city: _selectedCity!,
+          address: _addressCtrl.text.trim(),
+          phone: _phoneCtrl.text.trim(),
           brandColor: colorHex,
+          logoUrl: _logoCtrl.text.trim(),
+          bannerUrl: _bannerCtrl.text.trim(),
+          openingHours: _scheduleDescCtrl.text.trim(),
+          menuUrl: _menuCtrl.text.trim(),
+          instagramUrl: _instaCtrl.text.trim(),
+          websiteUrl: _webCtrl.text.trim(),
+          acceptsDonations: _acceptsDonations,
+          cooldownMinutes: _cooldownMinutes,
         );
+      }
+
+      // Última pausa para estabilizar UI antes de transicionar
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      if (mounted) {
+        if (_isEditMode) {
+          // Si estamos editando, volvemos atrás (al perfil)
+          context.pop();
+        } else {
+          // Si es registro nuevo, vamos al dashboard principal
+          context.go('/main');
+        }
       }
     } catch (e) {
-      result = 'Error inesperado: $e';
+      setState(() => _errorMessage = e.toString());
     } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
+      if (mounted) setState(() => _isSubmitting = false);
     }
+  }
 
-    if (!mounted) return;
+  // ── UI Components ───────────────────────────────────────────────────────────
 
-    if (result == null) {
-      // Success
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white),
-              const Gap(12),
-              Text(_isEditMode
-                  ? '¡Perfil actualizado exitosamente!'
-                  : '¡Comercio creado exitosamente!'),
-            ],
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final authState = ref.watch(authProvider);
+
+    if (authState.isLoading) {
+      return Scaffold(
+        body: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [colorScheme.surface, colorScheme.surfaceContainerHighest.withAlpha(100)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
           ),
-          backgroundColor: Colors.green.shade700,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          child: const Center(child: CircularProgressIndicator()),
         ),
       );
-      if (!_isEditMode) {
-        await ref.read(authProvider.notifier).completeOnboarding();
-      }
-      if (!mounted) return;
-      if (context.canPop()) {
-         context.pop();
-      } else {
-         context.go('/home');
-      }
-    } else {
-      setState(() => _errorMessage = result);
     }
-  }
 
-  // ── Build ───────────────────────────────────────────────────────────────────
+    if (authState.hasError) {
+      return Scaffold(body: Center(child: Text('Error de Auth: ${authState.error}')));
+    }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final user = ref.watch(authProvider).value;
+    final isNewUser = authState.asData?.value == null && !_isEditMode;
 
+    final previewCommerce = Commerce(
+      id: 'preview',
+      name: _nameCtrl.text.isEmpty ? 'Mi Comercio' : _nameCtrl.text,
+      description: _descCtrl.text.isEmpty ? 'Descripción de mi comercio...' : _descCtrl.text,
+      category: _selectedCategory,
+      city: _selectedCity ?? 'Mi Ciudad',
+      address: _addressCtrl.text.isEmpty ? 'Mi Dirección' : _addressCtrl.text,
+      logoUrl: _logoCtrl.text.isEmpty ? null : _logoCtrl.text,
+      bannerUrl: _bannerCtrl.text.isEmpty ? null : _bannerCtrl.text,
+      brandColor: '#${_brandColor.value.toRadixString(16).substring(2)}',
+      ownerId: authState.value?.id ?? 'preview_owner',
+      openingHours: _scheduleDescCtrl.text.isEmpty ? 'Abierto hoy' : _scheduleDescCtrl.text,
+      subscriptionStatus: SubscriptionStatus.active,
+      subscriptionTier: SubscriptionTier.pro,
+      subscriptionExpiry: DateTime.now().add(const Duration(days: 365)),
+      createdAt: DateTime.now(),
+    );
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Text(_isEditMode ? 'Editar Comercio' : 'Nuevo Comercio'),
+        title: Text(_isEditMode ? 'Editar Comercio' : 'Únete a FidelidApp', style: const TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
         centerTitle: true,
       ),
-      body: Column(
-        children: [
-          // ── Stepper Indicator ─────────────────────────────────────────────
-          _StepIndicator(currentStep: _currentStep, totalSteps: 4),
-          // ── Preview Card ──────────────────────────────────────────────────
-          _LivePreviewCard(
-            name: _nameCtrl.text.isEmpty ? null : _nameCtrl.text,
-            category: _selectedCategory,
-            logoUrl: _logoCtrl.text.isEmpty ? null : _logoCtrl.text,
-            address: _addressCtrl.text.isEmpty ? null : _addressCtrl.text,
-            description: _descCtrl.text.isEmpty ? null : _descCtrl.text,
-            brandColor: _brandColor,
-          ),
-          // ── Form Pages ────────────────────────────────────────────────────
-          Expanded(
-            child: PageView(
-              controller: _pageController,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                _StepIdentity(
-                  formKey: _nameKey,
-                  authKey: _authKey,
-                  needsAuth: user == null,
-                  emailCtrl: _emailCtrl,
-                  passwordCtrl: _passwordCtrl,
-                  nameCtrl: _nameCtrl,
-                  descCtrl: _descCtrl,
-                  selectedCategory: _selectedCategory,
-                  onCategoryChanged: (v) =>
-                      setState(() => _selectedCategory = v),
-                  selectedTier: _selectedTier,
-                  onTierChanged: (v) => setState(() => _selectedTier = v),
-                ),
-                _StepLocation(
-                  formKey: _locationKey,
-                  addressCtrl: _addressCtrl,
-                  cityCtrl: _cityCtrl,
-                  phoneCtrl: _phoneCtrl,
-                  websiteCtrl: _websiteCtrl,
-                  instagramCtrl: _instagramCtrl,
-                ),
-                _StepAppearance(
-                  logoCtrl: _logoCtrl,
-                  bannerCtrl: _bannerCtrl,
-                  brandColor: _brandColor,
-                  onColorSelected: (c) => setState(() => _brandColor = c),
-                ),
-                _StepOperations(
-                  formKey: _operationsKey,
-                  hoursCtrl: _hoursCtrl,
-                  menuCtrl: _menuCtrl,
-                  openTime: _openTime,
-                  closeTime: _closeTime,
-                  onOpenTimePicked: (t) => setState(() => _openTime = t),
-                  onCloseTimePicked: (t) => setState(() => _closeTime = t),
-                ),
-              ],
-            ),
-          ),
-          // ── Error Banner ──────────────────────────────────────────────────
-          if (_errorMessage != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: cs.errorContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.error_outline_rounded,
-                        color: cs.error, size: 20),
-                    const Gap(8),
-                    Expanded(
-                      child: Text(_errorMessage!,
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: cs.onErrorContainer)),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          // ── Navigation Buttons ────────────────────────────────────────────
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Row(
-                children: [
-                  if (_currentStep > 0)
-                    Expanded(
-                      flex: 1,
-                      child: OutlinedButton.icon(
-                        onPressed: _back,
-                        icon: const Icon(Icons.arrow_back_rounded),
-                        label: const Text('Atrás'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                      ),
-                    ),
-                  if (_currentStep > 0) const Gap(12),
-                  Expanded(
-                    flex: 2,
-                    child: _isSubmitting
-                        ? const Center(child: CircularProgressIndicator())
-                        : FilledButton.icon(
-                            onPressed: _next,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: _brandColor,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                            ),
-                            icon: Icon(_currentStep == 3
-                                ? Icons.check_rounded
-                                : Icons.arrow_forward_rounded),
-                            label: Text(
-                              _currentStep == 3
-                                  ? (_isEditMode ? 'Guardar Cambios' : 'Crear Comercio')
-                                  : 'Siguiente',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w800, fontSize: 15),
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Step Indicator ────────────────────────────────────────────────────────────
-
-class _StepIndicator extends StatelessWidget {
-  const _StepIndicator({required this.currentStep, required this.totalSteps});
-  final int currentStep;
-  final int totalSteps;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final labels = ['Identidad', 'Ubicación', 'Apariencia', 'Operaciones'];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Column(
-        children: [
-          Row(
-            children: List.generate(totalSteps, (i) {
-              final done = i < currentStep;
-              final active = i == currentStep;
-              return Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: done || active
-                              ? cs.primary
-                              : cs.outlineVariant,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    if (i < totalSteps - 1) const Gap(4),
-                  ],
-                ),
-              );
-            }),
-          ),
-          const Gap(6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(
-              totalSteps,
-              (i) => Text(
-                labels[i],
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: i == currentStep
-                          ? cs.primary
-                          : cs.onSurface.withAlpha(120),
-                      fontWeight: i == currentStep
-                          ? FontWeight.w800
-                          : FontWeight.normal,
-                    ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Live Preview Card ─────────────────────────────────────────────────────────
-
-class _LivePreviewCard extends StatelessWidget {
-  const _LivePreviewCard({
-    required this.brandColor,
-    this.name,
-    this.category,
-    this.logoUrl,
-    this.address,
-    this.description,
-  });
-
-  final String? name;
-  final String? category;
-  final String? logoUrl;
-  final String? address;
-  final String? description;
-  final Color brandColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        padding: const EdgeInsets.all(14),
+      body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [brandColor.withAlpha(30), brandColor.withAlpha(10)],
+            colors: [colorScheme.surface, colorScheme.surfaceContainerHighest.withAlpha(120)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
           ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: brandColor.withAlpha(80), width: 1.5),
         ),
-        child: Row(
-          children: [
-            // Logo
-            CircleAvatar(
-              radius: 26,
-              backgroundColor: brandColor.withAlpha(60),
-              backgroundImage:
-                  (logoUrl != null && logoUrl!.startsWith('http'))
-                      ? CachedNetworkImageProvider(logoUrl!)
-                      : null,
-              child: (logoUrl == null || !logoUrl!.startsWith('http'))
-                  ? Icon(Icons.store_rounded, color: brandColor, size: 24)
-                  : null,
-            ),
-            const Gap(12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name ?? 'Nombre del comercio',
-                    style: textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      color: name != null ? null : Colors.grey,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (category != null)
-                    Container(
-                      margin: const EdgeInsets.only(top: 2, bottom: 2),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: brandColor.withAlpha(40),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        category!,
-                        style: textTheme.labelSmall
-                            ?.copyWith(color: brandColor, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  if (address != null)
-                    Row(
-                      children: [
-                        Icon(Icons.location_on, size: 11, color: Colors.grey.shade500),
-                        const Gap(2),
-                        Expanded(
-                          child: Text(
-                            address!,
-                            style: textTheme.labelSmall
-                                ?.copyWith(color: Colors.grey.shade500),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            ),
-            // Color dot
-            Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                color: brandColor,
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
-                boxShadow: [
-                  BoxShadow(color: brandColor.withAlpha(100), blurRadius: 6),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Step 1: Identity ──────────────────────────────────────────────────────────
-
-class _StepIdentity extends StatelessWidget {
-  const _StepIdentity({
-    required this.formKey,
-    required this.authKey,
-    required this.needsAuth,
-    required this.emailCtrl,
-    required this.passwordCtrl,
-    required this.nameCtrl,
-    required this.descCtrl,
-    required this.selectedCategory,
-    required this.onCategoryChanged,
-    required this.selectedTier,
-    required this.onTierChanged,
-  });
-
-  final GlobalKey<FormState> formKey;
-  final GlobalKey<FormState> authKey;
-  final bool needsAuth;
-  final TextEditingController emailCtrl;
-  final TextEditingController passwordCtrl;
-  final TextEditingController nameCtrl;
-  final TextEditingController descCtrl;
-  final String selectedCategory;
-  final ValueChanged<String> onCategoryChanged;
-  final sub.SubscriptionTier selectedTier;
-  final ValueChanged<sub.SubscriptionTier> onTierChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        if (needsAuth) ...[
-          const _SectionHeader(
-            icon: Icons.person_add_rounded,
-            title: 'Credenciales del Dueño',
-            subtitle: 'Crea tu cuenta de administración',
-          ),
-          const Gap(16),
-          Form(
-            key: authKey,
-            child: Column(
-              children: [
-                TextFormField(
-                  controller: emailCtrl,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Email Administrativo *',
-                    prefixIcon: Icon(Icons.email_rounded),
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Requerido';
-                    if (!v.contains('@')) return 'Email inválido';
-                    return null;
-                  },
-                ),
-                const Gap(16),
-                TextFormField(
-                  controller: passwordCtrl,
-                  obscureText: true,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Contraseña *',
-                    prefixIcon: Icon(Icons.lock_rounded),
-                    helperText: 'Mínimo 8 caracteres',
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Requerido';
-                    if (v.length < 8) return 'Mínimo 8 caracteres';
-                    return null;
-                  },
-                ),
-              ],
-            ),
-          ),
-          const Gap(32),
-        ],
-
-        Form(
-          key: formKey,
+        child: SafeArea(
+          bottom: false,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _SectionHeader(
-                icon: Icons.store_rounded,
-                title: 'Identidad del Comercio',
-                subtitle: 'Cómo te verán tus clientes',
-              ),
-              const Gap(16),
-          TextFormField(
-            controller: nameCtrl,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            textInputAction: TextInputAction.next,
-            textCapitalization: TextCapitalization.words,
-            maxLength: 60,
-            decoration: const InputDecoration(
-              labelText: 'Nombre del comercio *',
-              prefixIcon: Icon(Icons.storefront_rounded),
-              helperText: 'Entre 2 y 60 caracteres',
-            ),
-            validator: (v) {
-              if (v == null || v.trim().length < 2) {
-                return 'El nombre debe tener al menos 2 caracteres';
-              }
-              return null;
-            },
-          ),
-          const Gap(16),
-          DropdownButtonFormField<String>(
-            initialValue: selectedCategory,
-            decoration: const InputDecoration(
-              labelText: 'Categoría *',
-              prefixIcon: Icon(Icons.category_rounded),
-            ),
-            items: _kCategories
-                .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                .toList(),
-            onChanged: (v) => onCategoryChanged(v ?? _kCategories.first),
-          ),
-          const Gap(16),
-              TextFormField(
-                controller: descCtrl,
-                maxLength: 300,
-                maxLines: 4,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Descripción',
-                  prefixIcon: Icon(Icons.description_rounded),
-                  alignLabelWithHint: true,
-                  helperText: 'Cuéntales a tus clientes sobre tu negocio (opcional)',
-                ),
-              ),
-              const Gap(32),
-
-              const _SectionHeader(
-                icon: Icons.workspace_premium_rounded,
-                title: 'Plan de Suscripción',
-                subtitle: 'Elige tu nivel de acceso',
-              ),
-              const Gap(16),
-              _PlanSelectionCard(
-                tier: sub.SubscriptionTier.lite,
-                isSelected: selectedTier == sub.SubscriptionTier.lite,
-                onTap: () => onTierChanged(sub.SubscriptionTier.lite),
-              ),
-              const Gap(12),
-              _PlanSelectionCard(
-                tier: sub.SubscriptionTier.pro,
-                isSelected: selectedTier == sub.SubscriptionTier.pro,
-                onTap: () => onTierChanged(sub.SubscriptionTier.pro),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PlanSelectionCard extends StatelessWidget {
-  const _PlanSelectionCard({
-    required this.tier,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final sub.SubscriptionTier tier;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isPro = tier == sub.SubscriptionTier.pro;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isSelected ? cs.primaryContainer : cs.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? cs.primary : cs.outlineVariant,
-            width: isSelected ? 2 : 1,
-          ),
-          boxShadow: [
-            if (isSelected)
-              BoxShadow(
-                color: cs.primary.withAlpha(50),
-                blurRadius: 8,
-                offset: const Offset(0, 4),
-              ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isSelected ? cs.primary : cs.surfaceContainerHigh,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isPro ? Icons.auto_awesome_rounded : Icons.star_border_rounded,
-                color: isSelected ? cs.onPrimary : cs.onSurfaceVariant,
-                size: 20,
-              ),
-            ),
-            const Gap(16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isPro ? 'Plan Pro' : 'Plan Lite',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 16,
-                      color: isSelected ? cs.onPrimaryContainer : null,
-                    ),
-                  ),
-                  Text(
-                    isPro 
-                      ? 'Todas las funciones, 30 sellos y gamificación total.' 
-                      : 'Funciones básicas. Acceso Premium gratuito para testeo.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isSelected 
-                        ? cs.onPrimaryContainer.withAlpha(180) 
-                        : cs.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (isSelected)
-              Icon(Icons.check_circle_rounded, color: cs.primary),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Step 2: Location & Contact ────────────────────────────────────────────────
-
-class _StepLocation extends StatelessWidget {
-  const _StepLocation({
-    required this.formKey,
-    required this.addressCtrl,
-    required this.cityCtrl,
-    required this.phoneCtrl,
-    required this.websiteCtrl,
-    required this.instagramCtrl,
-  });
-
-  final GlobalKey<FormState> formKey;
-  final TextEditingController addressCtrl;
-  final TextEditingController cityCtrl;
-  final TextEditingController phoneCtrl;
-  final TextEditingController websiteCtrl;
-  final TextEditingController instagramCtrl;
-
-  @override
-  Widget build(BuildContext context) {
-    return Form(
-      key: formKey,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          const _SectionHeader(
-            icon: Icons.location_on_rounded,
-            title: 'Ubicación y Contacto',
-            subtitle: 'Dónde encontrarte y cómo contactarte',
-          ),
-          const Gap(16),
-          TextFormField(
-            controller: addressCtrl,
-            textInputAction: TextInputAction.next,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Dirección',
-              prefixIcon: Icon(Icons.place_rounded),
-              helperText:
-                  'Calle, número, piso (ej: Av. Providencia 1234)',
-            ),
-          ),
-          const Gap(16),
-          Consumer(
-            builder: (context, ref, _) {
-              final cities = ref.watch(supportedCitiesProvider);
-              return DropdownButtonFormField<String>(
-                initialValue: cities.contains(cityCtrl.text) ? cityCtrl.text : null,
-                decoration: const InputDecoration(
-                  labelText: 'Ciudad / Comuna *',
-                  prefixIcon: Icon(Icons.location_city_rounded),
-                ),
-                items: cities
-                    .map((city) => DropdownMenuItem(value: city, child: Text(city)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) cityCtrl.text = v;
-                },
-                validator: (v) {
-                  if (v == null || v.isEmpty) return 'Requerido';
-                  return null;
-                },
-              );
-            },
-          ),
-          const Gap(16),
-          TextFormField(
-            controller: phoneCtrl,
-            keyboardType: TextInputType.phone,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Teléfono',
-              prefixIcon: Icon(Icons.phone_rounded),
-              helperText: 'Ej: +56 9 1234 5678',
-            ),
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            validator: (v) {
-              if (v == null || v.trim().isEmpty) return null;
-              final clean = v.replaceAll(RegExp(r'[\s\-\+\(\)]'), '');
-              if (!RegExp(r'^\d{7,15}$').hasMatch(clean)) {
-                return 'Número de teléfono inválido';
-              }
-              return null;
-            },
-          ),
-          const Gap(16),
-          TextFormField(
-            controller: websiteCtrl,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Sitio Web',
-              prefixIcon: Icon(Icons.public_rounded),
-              helperText: 'Ej: https://tusitio.cl',
-            ),
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            validator: (v) {
-              if (v == null || v.trim().isEmpty) return null;
-              final uri = Uri.tryParse(v.trim());
-              if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
-                return 'URL inválida. Incluye https://';
-              }
-              return null;
-            },
-          ),
-          const Gap(16),
-          TextFormField(
-            controller: instagramCtrl,
-            autocorrect: false,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(
-              labelText: 'Instagram',
-              prefixIcon: Icon(Icons.photo_camera_rounded),
-              helperText: 'Tu usuario sin @ (ej: micafeteria)',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Step 3: Appearance ────────────────────────────────────────────────────────
-
-class _StepAppearance extends StatelessWidget {
-  const _StepAppearance({
-    required this.logoCtrl,
-    required this.bannerCtrl,
-    required this.brandColor,
-    required this.onColorSelected,
-  });
-
-  final TextEditingController logoCtrl;
-  final TextEditingController bannerCtrl;
-  final Color brandColor;
-  final ValueChanged<Color> onColorSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        const _SectionHeader(
-          icon: Icons.palette_rounded,
-          title: 'Apariencia Visual',
-          subtitle: 'Define el estilo visual de tu perfil',
-        ),
-        const Gap(16),
-        TextFormField(
-          controller: logoCtrl,
-          keyboardType: TextInputType.url,
-          autocorrect: false,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'URL del Logo',
-            prefixIcon: Icon(Icons.image_rounded),
-            helperText: 'Enlace directo a tu imagen de perfil (https://...)',
-          ),
-        ),
-        const Gap(16),
-        TextFormField(
-          controller: bannerCtrl,
-          keyboardType: TextInputType.url,
-          autocorrect: false,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            labelText: 'URL del Banner',
-            prefixIcon: Icon(Icons.panorama_rounded),
-            helperText: 'Imagen de portada de tu comercio (https://...)',
-          ),
-        ),
-        const Gap(24),
-        Text(
-          'Color de Marca',
-          style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const Gap(4),
-        Text(
-          'Se usa en botones, indicadores y resaltados de tu perfil',
-          style: textTheme.bodySmall
-              ?.copyWith(color: Colors.grey.shade500),
-        ),
-        const Gap(12),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: _kBrandColors.map((color) {
-            final isSelected = color.toARGB32() == brandColor.toARGB32();
-            return GestureDetector(
-              onTap: () => onColorSelected(color),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isSelected ? Colors.white : Colors.transparent,
-                    width: 3,
-                  ),
-                  boxShadow: [
-                    if (isSelected)
-                      BoxShadow(
-                        color: color.withAlpha(150),
-                        blurRadius: 10,
-                        spreadRadius: 2,
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // VISTA PREVIA SEGURA Y ELEGANTE
+                      const Center(
+                        child: Text(
+                          'VISTA PREVIA',
+                          style: TextStyle(fontWeight: FontWeight.w900, color: Colors.grey, letterSpacing: 2, fontSize: 13),
+                        ),
                       ),
+                      const Gap(16),
+                      CommerceCard(commerce: previewCommerce, useHero: false),
+                      const Gap(40),
+
+                      // PASO 1: IDENTIDAD
+                      _FormCard(
+                        title: 'Identidad del Negocio',
+                        icon: Icons.storefront_rounded,
+                        children: [
+                          if (isNewUser) ...[
+                            Form(
+                              key: _authKey,
+                              child: Column(
+                                children: [
+                                  _GlassTextField(
+                                    controller: _emailCtrl, 
+                                    label: 'Email de Acceso', 
+                                    icon: Icons.alternate_email_rounded,
+                                    keyboardType: TextInputType.emailAddress,
+                                    validator: (v) {
+                                      if (v == null || v.isEmpty) return 'Requerido';
+                                      if (!v.contains('@')) return 'Email inválido';
+                                      return null;
+                                    },
+                                  ),
+                                  const Gap(16),
+                                  _GlassTextField(
+                                    controller: _passCtrl, 
+                                    label: 'Contraseña segura', 
+                                    icon: Icons.lock_rounded, 
+                                    obscureText: true,
+                                    validator: (v) {
+                                      if (v == null || v.isEmpty) return 'Requerida';
+                                      if (v.length < 6) return 'Mín. 6 caracteres';
+                                      return null;
+                                    },
+                                  ),
+                                  const Gap(24),
+                                  const Divider(height: 1),
+                                  const Gap(24),
+                                ],
+                              ),
+                            ),
+                          ],
+                          Form(
+                            key: _identityKey,
+                            child: Column(
+                              children: [
+                                _GlassTextField(
+                                  controller: _nameCtrl, 
+                                  label: 'Nombre Comercial', 
+                                  icon: Icons.badge_rounded, 
+                                  validator: (v) => v == null || v.isEmpty ? '¿Cómo se llama tu negocio?' : null,
+                                ),
+                                const Gap(16),
+                                _GlassDropdown<String>(
+                                  value: _selectedCategory,
+                                  label: 'Categoría',
+                                  icon: Icons.category_rounded,
+                                  items: _kCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                                  onChanged: (v) => setState(() => _selectedCategory = v!),
+                                ),
+                                const Gap(16),
+                                _GlassTextField(
+                                  controller: _descCtrl, 
+                                  label: 'Descripción (Atrae clientes)', 
+                                  icon: Icons.description_rounded, 
+                                  maxLines: 2, 
+                                  validator: (v) => v == null || v.isEmpty ? 'Escribe algo sobre tu negocio' : null,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Gap(24),
+
+                      // PASO 2: UBICACIÓN
+                      _FormCard(
+                        title: 'Ubicación y Contacto',
+                        icon: Icons.location_on_rounded,
+                        children: [
+                          Form(
+                            key: _locationKey,
+                            child: Column(
+                              children: [
+                                _GlassDropdown<String>(
+                                  value: _selectedCity,
+                                  label: 'Ciudad',
+                                  hint: 'Selecciona una ciudad',
+                                  icon: Icons.location_city_rounded,
+                                  items: _kCities.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                                  onChanged: (v) => setState(() => _selectedCity = v!),
+                                ),
+                                const Gap(16),
+                                _GlassTextField(
+                                  controller: _addressCtrl, 
+                                  label: 'Dirección Exacta', 
+                                  icon: Icons.place_rounded,
+                                  validator: (v) => v == null || v.isEmpty ? 'Necesitamos tu dirección' : null,
+                                ),
+                                const Gap(16),
+                                _GlassTextField(
+                                  controller: _phoneCtrl, 
+                                  label: 'Teléfono / WhatsApp', 
+                                  icon: Icons.phone_rounded, 
+                                  keyboardType: TextInputType.phone,
+                                  validator: (v) => v == null || v.isEmpty ? 'Requerido para contacto' : null,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Gap(24),
+
+                      // PASO 3: DISEÑO
+                      _FormCard(
+                        title: 'Imagen de Marca',
+                        icon: Icons.palette_rounded,
+                        children: [
+                          _GlassTextField(
+                            controller: _logoCtrl, 
+                            label: 'URL del Logo', 
+                            icon: Icons.image_rounded,
+                            hint: 'https://...',
+                          ),
+                          const Gap(16),
+                          _GlassTextField(
+                            controller: _bannerCtrl, 
+                            label: 'URL del Banner', 
+                            icon: Icons.add_photo_alternate_rounded,
+                            hint: 'https://...',
+                          ),
+                          const Gap(32),
+                          const Text('Color Principal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: -0.3)),
+                          const Gap(16),
+                          SizedBox(
+                            height: 60,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              physics: const BouncingScrollPhysics(),
+                              children: _kBrandColors.map((color) {
+                                final isSelected = _brandColor == color;
+                                return GestureDetector(
+                                  onTap: () => setState(() => _brandColor = color),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 200),
+                                    curve: Curves.easeOutCubic,
+                                    width: isSelected ? 60 : 45,
+                                    margin: const EdgeInsets.only(right: 16),
+                                    decoration: BoxDecoration(
+                                      color: color,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: isSelected ? Colors.white : Colors.transparent, width: 3),
+                                      boxShadow: isSelected ? [BoxShadow(color: color.withAlpha(150), blurRadius: 15, spreadRadius: 2, offset: const Offset(0, 5))] : [],
+                                    ),
+                                    child: isSelected ? const Icon(Icons.check, color: Colors.white, size: 28) : null,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Gap(24),
+
+                      // PASO 4: OPERACIONES
+                      _FormCard(
+                        title: 'Operaciones',
+                        icon: Icons.access_time_rounded,
+                        children: [
+                          _GlassTextField(
+                            controller: _scheduleDescCtrl, 
+                            label: 'Horarios', 
+                            icon: Icons.calendar_today_rounded,
+                            hint: 'Ej: Lun-Vie 9:00 a 18:00',
+                          ),
+                          const Gap(16),
+                          _GlassTextField(
+                            controller: _menuCtrl, 
+                            label: 'URL de tu Menú / Catálogo', 
+                            icon: Icons.menu_book_rounded,
+                            hint: 'https://...',
+                          ),
+                          const Gap(16),
+                          _GlassTextField(
+                            controller: _instaCtrl, 
+                            label: 'Instagram (Usuario)', 
+                            icon: Icons.camera_alt_rounded,
+                            hint: '@usuario',
+                          ),
+                          const Gap(16),
+                          _GlassTextField(
+                            controller: _webCtrl, 
+                            label: 'Sitio Web', 
+                            icon: Icons.language_rounded,
+                            hint: 'https://www.tusitio.com',
+                          ),
+                          const Gap(24),
+                          SwitchListTile(
+                            title: const Text('Aceptar Donaciones', style: TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: const Text('Permite que los clientes donen sus premios.'),
+                            value: _acceptsDonations,
+                            onChanged: (v) => setState(() => _acceptsDonations = v),
+                            activeColor: colorScheme.primary,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                          const Gap(24),
+                          const Text('Frecuencia de Canje', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: -0.3)),
+                          const Gap(4),
+                          Text(
+                            'Tiempo mínimo entre canjes de un mismo cliente.',
+                            style: TextStyle(color: colorScheme.outline, fontSize: 13),
+                          ),
+                          const Gap(12),
+                          DropdownButtonFormField<int>(
+                            value: _kCooldownOptions.values.contains(_cooldownMinutes) ? _cooldownMinutes : 60,
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.timer_rounded),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                              filled: true,
+                              fillColor: colorScheme.surfaceContainerHighest.withAlpha(80),
+                            ),
+                            items: _kCooldownOptions.entries.map((e) => DropdownMenuItem(
+                              value: e.value,
+                              child: Text(e.key),
+                            )).toList(),
+                            onChanged: (v) => setState(() => _cooldownMinutes = v ?? 60),
+                          ),
+                        ],
+                      ),
+                      const Gap(40),
+                    ],
+                  ),
+                ),
+              ),
+
+              // STICKY BOTTOM BAR FOR BUTTON
+              Container(
+                padding: EdgeInsets.fromLTRB(24, 16, 24, MediaQuery.of(context).padding.bottom + 16),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+                  boxShadow: [
+                    BoxShadow(color: colorScheme.shadow.withAlpha(20), blurRadius: 30, offset: const Offset(0, -10)),
                   ],
                 ),
-                child: isSelected
-                    ? const Icon(Icons.check_rounded,
-                        color: Colors.white, size: 20)
-                    : null,
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-}
-
-// ── Step 4: Operations ────────────────────────────────────────────────────────
-
-class _StepOperations extends StatelessWidget {
-  const _StepOperations({
-    required this.formKey,
-    required this.hoursCtrl,
-    required this.menuCtrl,
-    required this.openTime,
-    required this.closeTime,
-    required this.onOpenTimePicked,
-    required this.onCloseTimePicked,
-  });
-
-  final GlobalKey<FormState> formKey;
-  final TextEditingController hoursCtrl;
-  final TextEditingController menuCtrl;
-  final TimeOfDay? openTime;
-  final TimeOfDay? closeTime;
-  final ValueChanged<TimeOfDay> onOpenTimePicked;
-  final ValueChanged<TimeOfDay> onCloseTimePicked;
-
-  @override
-  Widget build(BuildContext context) {
-    return Form(
-      key: formKey,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          const _SectionHeader(
-            icon: Icons.schedule_rounded,
-            title: 'Operaciones',
-            subtitle: 'Horarios y menú de tu negocio',
-          ),
-          const Gap(16),
-          TextFormField(
-            controller: hoursCtrl,
-            textInputAction: TextInputAction.next,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Descripción de horarios',
-              prefixIcon: Icon(Icons.access_time_rounded),
-              helperText: 'Ej: Lun-Vie 09:00-18:00, Sáb 10:00-14:00',
-            ),
-          ),
-          const Gap(20),
-          Row(
-            children: [
-              Expanded(
-                child: _TimeTile(
-                  label: 'Apertura',
-                  time: openTime,
-                  icon: Icons.lock_open_rounded,
-                  onTap: () async {
-                    final picked = await showTimePicker(
-                      context: context,
-                      initialTime: openTime ?? const TimeOfDay(hour: 9, minute: 0),
-                    );
-                    if (picked != null) onOpenTimePicked(picked);
-                  },
-                ),
-              ),
-              const Gap(12),
-              Expanded(
-                child: _TimeTile(
-                  label: 'Cierre',
-                  time: closeTime,
-                  icon: Icons.lock_rounded,
-                  onTap: () async {
-                    final picked = await showTimePicker(
-                      context: context,
-                      initialTime: closeTime ?? const TimeOfDay(hour: 21, minute: 0),
-                    );
-                    if (picked != null) onCloseTimePicked(picked);
-                  },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_errorMessage != null) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: colorScheme.error.withAlpha(100)),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.error_outline_rounded, color: colorScheme.error, size: 20),
+                            const Gap(12),
+                            Expanded(
+                              child: Text(
+                                _errorMessage!,
+                                style: TextStyle(color: colorScheme.error, fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Gap(16),
+                    ],
+                    SizedBox(
+                      height: 58,
+                      child: FilledButton.icon(
+                        onPressed: _isSubmitting ? null : _submit,
+                        icon: _isSubmitting 
+                            ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)) 
+                            : const Icon(Icons.rocket_launch_rounded),
+                        label: Text(_isSubmitting ? 'Preparando tu negocio...' : (_isEditMode ? 'Guardar Cambios' : 'Registrar Comercio'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: 0.5)),
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                          backgroundColor: colorScheme.primary,
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const Gap(20),
-          TextFormField(
-            controller: menuCtrl,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(
-              labelText: 'URL de la Carta (PDF)',
-              prefixIcon: Icon(Icons.menu_book_rounded),
-              helperText: 'Enlace directo a tu menú en PDF o web',
-            ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FormCard extends StatelessWidget {
+  const _FormCard({required this.title, required this.icon, required this.children});
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(color: Theme.of(context).colorScheme.shadow.withAlpha(10), blurRadius: 25, spreadRadius: -5, offset: const Offset(0, 10)),
+          BoxShadow(color: Theme.of(context).colorScheme.primary.withAlpha(5), blurRadius: 10, spreadRadius: 2, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer.withAlpha(150),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(icon, color: Theme.of(context).colorScheme.primary, size: 22),
+              ),
+              const Gap(16),
+              Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19, letterSpacing: -0.5))),
+            ],
           ),
+          const Gap(28),
+          ...children,
         ],
       ),
     );
   }
 }
 
-// ── Time Tile ─────────────────────────────────────────────────────────────────
-
-class _TimeTile extends StatelessWidget {
-  const _TimeTile({
+class _GlassTextField extends StatelessWidget {
+  const _GlassTextField({
+    required this.controller,
     required this.label,
-    required this.time,
     required this.icon,
-    required this.onTap,
+    this.obscureText = false,
+    this.keyboardType,
+    this.validator,
+    this.maxLines = 1,
+    this.hint,
   });
 
+  final TextEditingController controller;
   final String label;
-  final TimeOfDay? time;
+  final String? hint;
   final IconData icon;
-  final VoidCallback onTap;
+  final bool obscureText;
+  final TextInputType? keyboardType;
+  final String? Function(String?)? validator;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final formatted = time != null
-        ? '${time!.hour.toString().padLeft(2, '0')}:${time!.minute.toString().padLeft(2, '0')}'
-        : 'Sin definir';
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: cs.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: cs.outlineVariant),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: cs.primary),
-            const Gap(6),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-            const Gap(2),
-            Text(
-              formatted,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: time != null ? cs.primary : cs.outline,
-                  ),
-            ),
-          ],
-        ),
+    final colorScheme = Theme.of(context).colorScheme;
+    return TextFormField(
+      controller: controller,
+      obscureText: obscureText,
+      keyboardType: keyboardType,
+      validator: validator,
+      maxLines: maxLines,
+      style: const TextStyle(fontWeight: FontWeight.w500),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        hintStyle: TextStyle(color: colorScheme.onSurface.withAlpha(100)),
+        prefixIcon: Icon(icon, color: colorScheme.primary.withAlpha(180)),
+        filled: true,
+        fillColor: colorScheme.surfaceContainerLowest.withAlpha(200),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: colorScheme.primary.withAlpha(150), width: 2)),
+        errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: colorScheme.error.withAlpha(150), width: 1.5)),
+        focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: colorScheme.error, width: 2)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
       ),
     );
   }
 }
 
-// ── Section Header ────────────────────────────────────────────────────────────
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
+class _GlassDropdown<T> extends StatelessWidget {
+  const _GlassDropdown({
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    required this.label,
     required this.icon,
-    required this.title,
-    required this.subtitle,
+    this.hint,
   });
 
+  final T? value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?> onChanged;
+  final String label;
   final IconData icon;
-  final String title;
-  final String subtitle;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: cs.primaryContainer,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(icon, color: cs.primary, size: 24),
-        ),
-        const Gap(12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w900)),
-              Text(subtitle,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurface.withAlpha(140),
-                      )),
-            ],
-          ),
-        ),
-      ],
+    final colorScheme = Theme.of(context).colorScheme;
+    return DropdownButtonFormField<T>(
+      value: value,
+      items: items,
+      onChanged: onChanged,
+      validator: (v) => v == null ? 'Selección obligatoria' : null,
+      icon: Icon(Icons.expand_more_rounded, color: colorScheme.primary.withAlpha(150)),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon, color: colorScheme.primary.withAlpha(180)),
+        filled: true,
+        fillColor: colorScheme.surfaceContainerLowest.withAlpha(200),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: colorScheme.primary.withAlpha(150), width: 2)),
+        errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: colorScheme.error.withAlpha(150), width: 1.5)),
+        focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide(color: colorScheme.error, width: 2)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      ),
     );
   }
 }

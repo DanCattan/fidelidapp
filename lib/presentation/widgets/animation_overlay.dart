@@ -51,12 +51,12 @@ class _AnimationOverlayState extends ConsumerState<AnimationOverlay>
     final state = ref.watch(animationTriggerProvider);
 
     ref.listen(animationTriggerProvider, (prev, next) {
-      if (next.isPlaying && !(prev?.isPlaying ?? false)) {
+      if (next.isPlaying) {
         HapticFeedback.heavyImpact();
         _toastController.forward(from: 0.0);
         
         Future.delayed(const Duration(milliseconds: 3500), () {
-          if (mounted && ref.read(animationTriggerProvider).isPlaying) {
+          if (mounted) {
             _hideToast();
           }
         });

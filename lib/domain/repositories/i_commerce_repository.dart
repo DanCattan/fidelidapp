@@ -16,4 +16,7 @@ abstract interface class ICommerceRepository {
 
   /// Updates mutable fields of a [Commerce].
   TaskEither<Failure, Commerce> updateCommerce(Commerce commerce);
+
+  /// Increment or decrement the likes count of a [Commerce].
+  TaskEither<Failure, Unit> toggleLike(String commerceId, {required bool increment});
 }

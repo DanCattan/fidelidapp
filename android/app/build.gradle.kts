@@ -42,7 +42,7 @@ android {
             applicationIdSuffix = ".dev"
             resValue("string", "app_name", "FidelidApp DEV")
         }
-        create("staging") {
+        create("stg") {
             dimension = "environment"
             applicationIdSuffix = ".stg"
             resValue("string", "app_name", "FidelidApp STG")

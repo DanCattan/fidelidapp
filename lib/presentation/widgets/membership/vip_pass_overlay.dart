@@ -158,8 +158,8 @@ class _VipPassOverlayState extends State<VipPassOverlay> {
                                 shape: BoxShape.circle,
                                 gradient: RadialGradient(
                                   colors: [
-                                    Colors.white.withOpacity(0.4),
-                                    Colors.white.withOpacity(0.1),
+                                    Colors.white.withValues(alpha: 0.4),
+                                    Colors.white.withValues(alpha: 0.1),
                                     Colors.transparent,
                                   ],
                                 ),
@@ -375,8 +375,8 @@ class _VipPassOverlayState extends State<VipPassOverlay> {
                                         Text(
                                           _currentTime,
                                           style: TextStyle(
-                                            color: Colors.black.withOpacity(
-                                              0.6,
+                                            color: Colors.black.withValues(
+                                              alpha: 0.6,
                                             ),
                                             fontSize: 12,
                                             fontFeatures: const [

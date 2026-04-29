@@ -19,6 +19,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'home_screen.g.dart';
+
+// Search state provider for local filtering
+@riverpod
+class HomeSearchQuery extends _$HomeSearchQuery {
+  @override
+  String build() => '';
+  
+  void update(String query) => state = query;
+  void clear() => state = '';
+}
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -61,6 +74,11 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
               IconButton(
+                icon: const Icon(Icons.info_outline_rounded),
+                tooltip: 'Cómo ganar puntos',
+                onPressed: () => _showPointsInfo(context),
+              ),
+              IconButton(
                 icon: const Icon(Icons.workspace_premium),
                 color: Colors.amber.shade600,
                 tooltip: 'Mis Medallas',
@@ -69,8 +87,64 @@ class HomeScreen extends ConsumerWidget {
                 },
               ),
               _buildNotificationIcon(context, ref),
-              IconButton(icon: const Icon(Icons.search), onPressed: () {}),
             ],
+          ),
+
+          // Elegant Header Section
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '¡Hola!',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: theme.colorScheme.onSurface,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  Text(
+                    'Encuentra tus lugares favoritos',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.outline,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const Gap(16),
+                  // Premium Search Bar
+                  Hero(
+                    tag: 'main_search',
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest.withAlpha(100),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant.withAlpha(80),
+                        ),
+                      ),
+                      child: TextField(
+                        onChanged: (val) => ref.read(homeSearchQueryProvider.notifier).update(val),
+                        decoration: InputDecoration(
+                          hintText: 'Buscar comercios...',
+                          hintStyle: TextStyle(color: theme.colorScheme.outline),
+                          prefixIcon: Icon(Icons.search_rounded, color: theme.colorScheme.primary),
+                          suffixIcon: ref.watch(homeSearchQueryProvider).isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 20),
+                                onPressed: () => ref.read(homeSearchQueryProvider.notifier).clear(),
+                              )
+                            : null,
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
 
           // Geolocation Bar (Always visible or in loading state)
@@ -98,12 +172,16 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
 
-          // ── Global Level Card (For Clients) ──────────────────────────────────
+          // ── Compact Global Level Card (For Clients) ──────────────────────────
           if (user?.isClient == true && client != null)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: GlobalLevelCard(client: client, isCompact: true),
+                child: InkWell(
+                  onTap: () => _showFullLevelCard(context, client),
+                  borderRadius: BorderRadius.circular(24),
+                  child: GlobalLevelCard(client: client, isCompact: true),
+                ),
               ),
             ),
 
@@ -203,8 +281,25 @@ class HomeScreen extends ConsumerWidget {
 
     return commercesAsync.when(
       data: (commerces) {
-        // FILTER by city
-        final filtered = commerces.where((c) => c.city == userLoc.city).toList();
+        // FILTER by city (Case-insensitive)
+        final userCity = userLoc.city.trim().toLowerCase();
+        final searchQuery = ref.watch(homeSearchQueryProvider).toLowerCase();
+
+        final filteredByCity = commerces.where((c) {
+          final commerceCity = (c.city ?? '').trim().toLowerCase();
+          // If the commerce has no city, only show if we are still "Detecting..." 
+          // or if the list would otherwise be empty. 
+          // But to be strict:
+          if (commerceCity.isEmpty) return false; 
+          return commerceCity == userCity;
+        }).toList();
+
+        final filtered = filteredByCity.where((c) {
+          if (searchQuery.isEmpty) return true;
+          final name = c.name.toLowerCase();
+          final category = c.category.toLowerCase();
+          return name.contains(searchQuery) || category.contains(searchQuery);
+        }).toList();
 
         // SORT by distance if possible (Cerca de ti)
         final locationService = ref.read(locationServiceProvider);
@@ -231,8 +326,50 @@ class HomeScreen extends ConsumerWidget {
           });
         }
 
+        final progressAsync = ref.watch(clientProgressStreamProvider);
+
         return SliverList(
           delegate: SliverChildListDelegate([
+            // ── Quick Stats Strip ─────────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _QuickStatPill(
+                      icon: Icons.storefront_rounded,
+                      label: 'Favoritos',
+                      value: progressAsync.hasValue
+                          ? '${progressAsync.value!.where((p) => p.hasLiked).length}'
+                          : '0',
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  const Gap(10),
+                  Expanded(
+                    child: _QuickStatPill(
+                      icon: Icons.card_giftcard_rounded,
+                      label: 'Canjes',
+                      value: progressAsync.hasValue
+                          ? '${progressAsync.value!.fold(0, (s, p) => s + p.redemptionsCount)}'
+                          : '0',
+                      color: const Color(0xFF4CAF50),
+                    ),
+                  ),
+                  const Gap(10),
+                  Expanded(
+                    child: _QuickStatPill(
+                      icon: Icons.stars_rounded,
+                      label: 'Sellos',
+                      value: progressAsync.hasValue
+                          ? '${progressAsync.value!.fold(0, (s, p) => s + p.currentStamps)}'
+                          : '0',
+                      color: const Color(0xFFFF6D3B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             // Localized Header
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
@@ -301,35 +438,6 @@ class HomeScreen extends ConsumerWidget {
                   );
                 },
               ),
-
-            // Other cities section (suggestive)
-            const Gap(32),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'Otras ciudades',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-            ),
-            const Gap(12),
-            SizedBox(
-              height: 120,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: ref.read(supportedCitiesProvider)
-                  .where((city) => city != userLoc.city)
-                  .take(5)
-                  .map((city) => Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: ActionChip(
-                      label: Text(city),
-                      onPressed: () => ref.read(userLocationProvider.notifier).updateCity(city),
-                      avatar: const Icon(Icons.location_city, size: 16),
-                    ),
-                  )).toList(),
-              ),
-            ),
 
             const SizedBox(height: 40),
           ]),
@@ -520,6 +628,229 @@ class HomeScreen extends ConsumerWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _showFullLevelCard(BuildContext context, dynamic client) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            GlobalLevelCard(client: client, isCompact: false),
+            const Gap(20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPointsInfo(BuildContext context) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        height: MediaQuery.of(context).size.height * 0.75,
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 24),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Text(
+              '¿Cómo ganar puntos?',
+              style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const Gap(8),
+            Text(
+              'Aumenta tu nivel global y desbloquea beneficios exclusivos.',
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline),
+            ),
+            const Gap(32),
+            _buildInfoItem(
+              context,
+              Icons.qr_code_scanner_rounded,
+              'Escanea tu QR',
+              'Cada vez que compres en un comercio asociado, muestra tu código QR para acumular puntos.',
+              Colors.blue,
+            ),
+            const Gap(24),
+            _buildInfoItem(
+              context,
+              Icons.auto_awesome_rounded,
+              'Sube de Nivel',
+              'Al llegar a ciertos puntajes, subirás de categoría: Bronce, Plata, Oro, Platino, Diamante y Leyenda.',
+              Colors.amber,
+            ),
+            const Gap(24),
+            _buildInfoItem(
+              context,
+              Icons.card_giftcard_rounded,
+              'Obtén Recompensas',
+              'Cada comercio tiene sus propios premios. ¡Úsalos para canjear productos gratis!',
+              Colors.green,
+            ),
+            const Spacer(),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Entendido'),
+              ),
+            ),
+            const Gap(16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfoItem(BuildContext context, IconData icon, String title, String desc, Color color) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: color.withAlpha(30),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: color, size: 24),
+        ),
+        const Gap(16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+              const Gap(4),
+              Text(desc, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ── Quick Stat Pill ────────────────────────────────────────────────────────────
+class _QuickStatPill extends StatelessWidget {
+  const _QuickStatPill({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      height: 90,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: color.withAlpha(isDark ? 15 : 10),
+            blurRadius: 15,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: colorScheme.surface,
+          border: Border.all(
+            color: color.withAlpha(40),
+            width: 1,
+          ),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              color.withAlpha(isDark ? 25 : 15),
+              color.withAlpha(isDark ? 5 : 2),
+            ],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(icon, color: color, size: 16),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: colorScheme.outline,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 24,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

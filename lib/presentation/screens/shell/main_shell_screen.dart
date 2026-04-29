@@ -65,6 +65,11 @@ class MainShellScreen extends ConsumerWidget {
               label: 'Reportes',
             ),
             NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2),
+              label: 'Productos',
+            ),
+            NavigationDestination(
               icon: Icon(Icons.person_outline),
               selectedIcon: Icon(Icons.person),
               label: 'Perfil',
@@ -138,8 +143,6 @@ class MainShellScreen extends ConsumerWidget {
     // Branch Mapping: Client skips index 3 (/activity)
     int mapBranchToIndex(int branch) {
       if (isCommerce) {
-        if (branch == 4) return 0; // Skip index 4 (Products)
-        if (branch >= 5) return branch - 1;
         return branch;
       }
       
@@ -153,7 +156,6 @@ class MainShellScreen extends ConsumerWidget {
 
     int mapIndexToBranch(int index) {
       if (isCommerce) {
-        if (index >= 4) return index + 1;
         return index;
       }
       

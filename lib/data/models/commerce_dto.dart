@@ -92,19 +92,19 @@ class CommerceDto {
     this.websiteUrl,
   });
 
-  final String id;
+  final String? id;
 
   @JsonKey(name: 'owner_id')
-  final String ownerId;
+  final String? ownerId;
 
-  final String name;
-  final String category;
+  final String? name;
+  final String? category;
 
-  @JsonKey(name: 'subscription_status')
-  final String subscriptionStatus;
+  @JsonKey(name: 'subscription_status', defaultValue: 'expired')
+  final String? subscriptionStatus;
 
   @JsonKey(name: 'subscription_tier', defaultValue: 'lite')
-  final String subscriptionTier;
+  final String? subscriptionTier;
 
   @JsonKey(name: 'subscription_expiry')
   final String? subscriptionExpiry;
@@ -180,12 +180,12 @@ class CommerceDto {
 
   /// Maps to [Commerce] domain entity.
   Commerce toEntity() => Commerce(
-    id: id,
-    ownerId: ownerId,
-    name: name,
-    category: category,
-    subscriptionStatus: SubscriptionStatus.fromString(subscriptionStatus),
-    subscriptionTier: SubscriptionTier.fromString(subscriptionTier),
+    id: id ?? '',
+    ownerId: ownerId ?? '',
+    name: name ?? 'Sin Nombre',
+    category: category ?? 'General',
+    subscriptionStatus: SubscriptionStatus.fromString(subscriptionStatus ?? 'expired'),
+    subscriptionTier: SubscriptionTier.fromString(subscriptionTier ?? 'lite'),
     subscriptionExpiry: DateTime.tryParse(subscriptionExpiry ?? '') ?? DateTime.now().add(const Duration(days: 365)),
     createdAt: DateTime.tryParse(createdAt ?? '') ?? DateTime.now(),
     logoUrl: logoUrl,

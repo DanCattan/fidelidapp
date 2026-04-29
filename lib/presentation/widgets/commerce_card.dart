@@ -12,6 +12,7 @@ class CommerceCard extends StatelessWidget {
     required this.commerce,
     this.distanceInMeters,
     this.onTap,
+    this.useHero = true,
   });
 
   /// The commerce data to display.
@@ -22,6 +23,9 @@ class CommerceCard extends StatelessWidget {
 
   /// Callback when the card is tapped.
   final VoidCallback? onTap;
+
+  /// Whether to use Hero animations. Set to false for previews.
+  final bool useHero;
 
   String _formatDistance(double meters) {
     if (meters < 1000) {
@@ -66,29 +70,13 @@ class CommerceCard extends StatelessWidget {
               // ── Banner Image ─────────────────────────────────────────────────
               Stack(
                 children: [
-                  Hero(
-                    tag: 'banner_${commerce.id}',
-                    child: CachedNetworkImage(
-                      imageUrl: displayBanner,
-                      height: 180,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) => Container(
-                        height: 180,
-                        color: Colors.grey.shade200,
-                        child: const Center(child: CircularProgressIndicator()),
-                      ),
-                      errorWidget: (context, url, err) => Container(
-                        height: 180,
-                        color: Colors.grey.shade300,
-                        child: const Icon(
-                          Icons.broken_image,
-                          size: 50,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    ),
-                  ),
+                  if (useHero)
+                    Hero(
+                      tag: 'banner_${commerce.id}',
+                      child: _buildBannerImage(displayBanner),
+                    )
+                  else
+                    _buildBannerImage(displayBanner),
                   // Gradient Overlay for text readability
                   Positioned.fill(
                     child: DecoratedBox(
@@ -110,6 +98,7 @@ class CommerceCard extends StatelessWidget {
                     top: 12,
                     left: 12,
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         if (commerce.hasPointsSystem &&
                             commerce.userProgress != null)
@@ -350,6 +339,29 @@ class CommerceCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBannerImage(String imageUrl) {
+    return CachedNetworkImage(
+      imageUrl: imageUrl,
+      height: 180,
+      width: double.infinity,
+      fit: BoxFit.cover,
+      placeholder: (context, url) => Container(
+        height: 180,
+        color: Colors.grey.shade200,
+        child: const Center(child: CircularProgressIndicator()),
+      ),
+      errorWidget: (context, url, err) => Container(
+        height: 180,
+        color: Colors.grey.shade300,
+        child: const Icon(
+          Icons.broken_image,
+          size: 50,
+          color: Colors.grey,
         ),
       ),
     );
