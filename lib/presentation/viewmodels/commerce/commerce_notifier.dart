@@ -160,6 +160,8 @@ class CommerceNotifier extends _$CommerceNotifier {
     double? latitude,
     double? longitude,
     int cooldownMinutes = 60,
+    int streakTimeoutDays = 3,
+    int tierTimeoutDays = 30,
     bool acceptsDonations = false,
     sub.SubscriptionTier subscriptionTier = sub.SubscriptionTier.lite,
   }) async {
@@ -219,6 +221,8 @@ class CommerceNotifier extends _$CommerceNotifier {
         likesCount: 0,
         totalCustomers: 0,
         cooldownMinutes: cooldownMinutes,
+        streakTimeoutDays: streakTimeoutDays,
+        tierTimeoutDays: tierTimeoutDays,
         geofenceRadius: 200,
         geofenceActive: false,
       );
@@ -261,6 +265,8 @@ class CommerceNotifier extends _$CommerceNotifier {
     bool? acceptsDonations,
     bool? hasPointsSystem,
     int? cooldownMinutes,
+    int? streakTimeoutDays,
+    int? tierTimeoutDays,
     sub.SubscriptionTier? subscriptionTier,
   }) async {
     final fbUser = FirebaseAuth.instance.currentUser;
@@ -299,6 +305,8 @@ class CommerceNotifier extends _$CommerceNotifier {
       addIfNotNull('longitude', longitude);
       if (hasPointsSystem != null) updates['has_points_system'] = hasPointsSystem;
       if (cooldownMinutes != null) updates['cooldown_minutes'] = cooldownMinutes;
+      if (streakTimeoutDays != null) updates['streak_timeout_days'] = streakTimeoutDays;
+      if (tierTimeoutDays != null) updates['tier_timeout_days'] = tierTimeoutDays;
       if (subscriptionTier != null) {
         updates['subscription_tier'] = subscriptionTier.value;
       }

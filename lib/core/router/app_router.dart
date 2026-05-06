@@ -20,8 +20,8 @@ import 'package:fidelidapp/presentation/screens/commerce/surprise_gift_config_sc
 import 'package:fidelidapp/presentation/screens/dashboard/dashboard_screen.dart';
 import 'package:fidelidapp/presentation/screens/favorites/favorites_screen.dart';
 import 'package:fidelidapp/presentation/screens/history/advanced_history_screen.dart';
-import 'package:fidelidapp/presentation/screens/notifications/notifications_screen.dart';
 import 'package:fidelidapp/presentation/screens/home/home_screen.dart';
+import 'package:fidelidapp/presentation/screens/notifications/notifications_screen.dart';
 import 'package:fidelidapp/presentation/screens/onboarding/client_setup_screen.dart';
 import 'package:fidelidapp/presentation/screens/onboarding/onboarding_screen.dart';
 import 'package:fidelidapp/presentation/screens/products/product_management_screen.dart';

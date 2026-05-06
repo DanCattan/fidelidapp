@@ -6,14 +6,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:fidelidapp/core/logging/app_logger.dart';
 import 'package:fidelidapp/core/di/injection.dart';
+import 'package:fidelidapp/core/logging/app_logger.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
+import 'package:fidelidapp/presentation/widgets/client/aura_qr_code.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 class ClientQrScreen extends ConsumerStatefulWidget {
   const ClientQrScreen({super.key});
@@ -104,17 +104,17 @@ class _ClientQrScreenState extends ConsumerState<ClientQrScreen> {
 
         setState(() {
           _currentPosition = position ?? _currentPosition;
-          _secureToken = result.data['token'] as String;
+          final data = result.data as Map<String, dynamic>;
+          _secureToken = data['token'] as String;
           _qrPayloadCache = jsonEncode({
             'tkn': _secureToken,
-            'act': 'scan',
             'lat': _currentPosition?.latitude,
             'lng': _currentPosition?.longitude,
             'mk': _currentPosition?.isMocked == true, // Mock-location flag
             'ts': DateTime.now().millisecondsSinceEpoch,
           });
           _expiresAt = DateTime.fromMillisecondsSinceEpoch(
-            result.data['expiresAt'] as int,
+            data['expiresAt'] as int,
           );
           _remainingSeconds = _expiresAt!.difference(DateTime.now()).inSeconds;
           if (_remainingSeconds > 30) _remainingSeconds = 30;
@@ -130,7 +130,7 @@ class _ClientQrScreenState extends ConsumerState<ClientQrScreen> {
           _isLoadingToken = false;
         });
       }
-    } catch (e) {
+    } on Exception catch (e) {
       AppLogger.e(_tag, 'Unknown Error fetching QR token: $e');
       if (mounted) {
         setState(() {
@@ -208,24 +208,9 @@ class _ClientQrScreenState extends ConsumerState<ClientQrScreen> {
                               ),
                             );
                           },
-                          child: SizedBox(
-                            height: 260.0,
-                            width: 260.0,
-                            child: QrImageView(
-                              data: _qrPayloadCache!,
-                              version: QrVersions.auto,
-                              size: 260.0,
-                              backgroundColor: Colors.white,
-                              eyeStyle: const QrEyeStyle(
-                                eyeShape: QrEyeShape.square,
-                                color: Colors
-                                    .black, // Dark contrast for scanner reading
-                              ),
-                              dataModuleStyle: const QrDataModuleStyle(
-                                dataModuleShape: QrDataModuleShape.square,
-                                color: Colors.black,
-                              ),
-                            ),
+                          child: AuraQrCode(
+                            qrData: _qrPayloadCache!,
+                            auraType: QrAuraType.legendary, 
                           ),
                         )
                       : SizedBox(
@@ -257,7 +242,8 @@ class _ClientQrScreenState extends ConsumerState<ClientQrScreen> {
                 ),
               ),
 
-              const SizedBox(height: 64),
+
+              const SizedBox(height: 32),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

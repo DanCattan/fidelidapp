@@ -71,7 +71,7 @@ class AnimationObserver extends _$AnimationObserver {
     final redeemTxs = transactions
         .where((t) => t.type == TransactionType.redeem)
         .toList();
-    final totalStampsEver = earnTxs.fold<int>(0, (sum, t) => sum + t.points);
+    final totalStampsEver = earnTxs.fold<int>(0, (acc, t) => acc + t.points);
 
     // ── 1. Primeros Pasos ──
     if (earnTxs.isNotEmpty) _unlockAchievementIfMissing('rompehielo', uId);

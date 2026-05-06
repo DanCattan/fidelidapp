@@ -1,16 +1,13 @@
 // lib/presentation/screens/account/edit_profile_screen.dart
-import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fidelidapp/core/di/injection.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
 const _defaultAvatarSeeds = [
   'felix',
@@ -56,7 +53,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   bool _isLoading = true;
   bool _isSaving = false;
   String? _selectedAvatarUrl;
-  File? _pickedFile;
 
   @override
   void initState() {
@@ -102,52 +98,22 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImage(ImageSource source) async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: source,
-      maxWidth: 512,
-      maxHeight: 512,
-      imageQuality: 80,
-    );
-    if (picked != null) {
-      setState(() {
-        _pickedFile = File(picked.path);
-        _selectedAvatarUrl = null;
-      });
-    }
-  }
+
 
   void _showImageSourceSheet() {
-    showModalBottomSheet<void>(
+    showDialog(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Gap(8),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_rounded),
-              title: const Text('Tomar una foto'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickImage(ImageSource.camera);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_rounded),
-              title: const Text('Elegir de la galería'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickImage(ImageSource.gallery);
-              },
-            ),
-            const Gap(8),
-          ],
+      builder: (ctx) => AlertDialog(
+        title: const Text('Subida de Imágenes'),
+        content: const Text(
+          'La carga de fotos personalizadas desde la galería o cámara está desactivada temporalmente mientras configuramos el almacenamiento. \n\n¡Por ahora, puedes elegir uno de los increíbles personajes de abajo!',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Entendido'),
+          ),
+        ],
       ),
     );
   }
@@ -174,19 +140,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     }
   }
 
-  Future<String?> _uploadPhoto(String uid) async {
-    if (_pickedFile == null) return null;
-    final ref = FirebaseStorage.instance
-        .ref()
-        .child('profile_photos')
-        .child('$uid.jpg');
-    await ref.putFile(
-      _pickedFile!,
-      SettableMetadata(contentType: 'image/jpeg'),
-    );
-    return ref.getDownloadURL();
-  }
-
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     final user = ref.read(authProvider).value;
@@ -194,10 +147,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     setState(() => _isSaving = true);
     try {
-      String? photoUrl = _selectedAvatarUrl;
-      if (_pickedFile != null) {
-        photoUrl = await _uploadPhoto(user.id);
-      }
+      final String? photoUrl = _selectedAvatarUrl;
 
       final data = <String, dynamic>{
         'display_name': _displayNameController.text.trim(),
@@ -287,16 +237,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           child: CircleAvatar(
                             radius: 64,
                             backgroundColor: cs.primaryContainer,
-                            backgroundImage: _pickedFile != null
-                                ? FileImage(_pickedFile!) as ImageProvider
-                                : (_selectedAvatarUrl != null
-                                      ? CachedNetworkImageProvider(
-                                          _selectedAvatarUrl!,
-                                        )
-                                      : null),
-                            child:
-                                (_pickedFile == null &&
-                                    _selectedAvatarUrl == null)
+                            backgroundImage: _selectedAvatarUrl != null
+                                ? CachedNetworkImageProvider(_selectedAvatarUrl!)
+                                : null,
+                            child: _selectedAvatarUrl == null
                                 ? Text(
                                     user?.displayName.isNotEmpty == true
                                         ? user!.displayName[0].toUpperCase()
@@ -454,11 +398,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     itemBuilder: (context, i) {
                       final url = _avatarUrl(_defaultAvatarSeeds[i]);
                       final isSelected =
-                          _selectedAvatarUrl == url && _pickedFile == null;
+                          _selectedAvatarUrl == url;
                       return GestureDetector(
                         onTap: () => setState(() {
                           _selectedAvatarUrl = url;
-                          _pickedFile = null;
                         }),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),

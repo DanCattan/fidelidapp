@@ -1,17 +1,15 @@
 // lib/presentation/screens/commerce/register_commerce_screen.dart
-import 'dart:ui';
-import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/core/utils/ui_helpers.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/subscription_status.dart';
 import 'package:fidelidapp/domain/entities/subscription_tier.dart';
+import 'package:fidelidapp/domain/entities/user_role.dart';
+import 'package:fidelidapp/domain/use_cases/auth/sign_up_use_case.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
 import 'package:fidelidapp/presentation/widgets/commerce_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fidelidapp/domain/entities/user_role.dart';
-import 'package:fidelidapp/domain/use_cases/auth/sign_up_use_case.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 
@@ -26,6 +24,8 @@ const _kCooldownOptions = {
   '24 horas': 1440,
   '1 semana': 10080,
 };
+
+const _kDaysOptions = [1, 2, 3, 5, 7, 10, 14, 21, 30, 60, 90, 180, 365];
 
 const _kCities = [
   'Santiago',
@@ -100,6 +100,8 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
   final _webCtrl = TextEditingController();
   bool _acceptsDonations = false;
   int _cooldownMinutes = 60;
+  int _streakTimeoutDays = 3;
+  int _tierTimeoutDays = 30;
 
   String _selectedCategory = _kCategories.first;
   String? _selectedCity;
@@ -125,6 +127,8 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
       _webCtrl.text = c.websiteUrl ?? '';
       _acceptsDonations = c.acceptsDonations;
       _cooldownMinutes = c.cooldownMinutes;
+      _streakTimeoutDays = c.streakTimeoutDays;
+      _tierTimeoutDays = c.tierTimeoutDays;
       
       if (_kCities.contains(c.city)) {
         _selectedCity = c.city;
@@ -166,7 +170,6 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
     });
 
     try {
-      // VALIDACIÓN INICIAL DE TODOS LOS FORMULARIOS
       bool isAuthValid = true;
       final isNewUser = ref.read(authProvider).asData?.value == null && !_isEditMode;
       
@@ -189,7 +192,6 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
         return;
       }
 
-      // 1. SI ES NUEVO USUARIO, REGISTRAR PRIMERO
       if (isNewUser) {
         final error = await ref.read(authProvider.notifier).signUp(
           SignUpParams(
@@ -208,11 +210,10 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
           return;
         }
         
-        // Damos tiempo a Firestore y al Router para sincronizar el UserRole y evitar el parpadeo
-        await Future.delayed(const Duration(milliseconds: 1500));
+        await Future.delayed(const Duration(milliseconds: 500));
       }
 
-      final colorHex = '#${_brandColor.value.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+      final colorHex = '#${_brandColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
       
       if (_isEditMode) {
         await ref.read(commerceProvider.notifier).updateCommerceProfile(
@@ -232,16 +233,13 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
           websiteUrl: _webCtrl.text.trim(),
           acceptsDonations: _acceptsDonations,
           cooldownMinutes: _cooldownMinutes,
+          streakTimeoutDays: _streakTimeoutDays,
+          tierTimeoutDays: _tierTimeoutDays,
         );
       } else {
-        // Obtenemos el ID del usuario actual para usarlo como ID del comercio
         final userId = ref.read(authProvider).value?.id;
-        
-        // Usamos updateCommerceProfile si el documento ya fue creado por el AuthNotifier,
-        // o pasamos el userId a createCommerce si el Notifier lo soporta.
-        // Dado que AuthNotifier crea el esqueleto con el ID del usuario, usaremos ese ID.
         await ref.read(commerceProvider.notifier).createCommerce(
-          id: userId, // Pasamos el ID para sobreescribir el esqueleto
+          id: userId,
           name: _nameCtrl.text.trim(),
           category: _selectedCategory,
           description: _descCtrl.text.trim(),
@@ -257,25 +255,29 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
           websiteUrl: _webCtrl.text.trim(),
           acceptsDonations: _acceptsDonations,
           cooldownMinutes: _cooldownMinutes,
+          streakTimeoutDays: _streakTimeoutDays,
+          tierTimeoutDays: _tierTimeoutDays,
         );
       }
-
-      // Última pausa para estabilizar UI antes de transicionar
       await Future.delayed(const Duration(milliseconds: 500));
-      
+    } on Exception catch (e) {
       if (mounted) {
-        if (_isEditMode) {
-          // Si estamos editando, volvemos atrás (al perfil)
-          context.pop();
-        } else {
-          // Si es registro nuevo, vamos al dashboard principal
-          context.go('/main');
+        setState(() => _errorMessage = e.toString());
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al guardar: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        if (_errorMessage == null) {
+          if (_isEditMode) {
+            context.pop();
+          } else {
+            context.go('/main');
+          }
         }
       }
-    } catch (e) {
-      setState(() => _errorMessage = e.toString());
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -316,7 +318,7 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
       address: _addressCtrl.text.isEmpty ? 'Mi Dirección' : _addressCtrl.text,
       logoUrl: _logoCtrl.text.isEmpty ? null : _logoCtrl.text,
       bannerUrl: _bannerCtrl.text.isEmpty ? null : _bannerCtrl.text,
-      brandColor: '#${_brandColor.value.toRadixString(16).substring(2)}',
+      brandColor: '#${_brandColor.toARGB32().toRadixString(16).substring(2)}',
       ownerId: authState.value?.id ?? 'preview_owner',
       openingHours: _scheduleDescCtrl.text.isEmpty ? 'Abierto hoy' : _scheduleDescCtrl.text,
       subscriptionStatus: SubscriptionStatus.active,
@@ -351,7 +353,6 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // VISTA PREVIA SEGURA Y ELEGANTE
                       const Center(
                         child: Text(
                           'VISTA PREVIA',
@@ -414,7 +415,7 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
                                 ),
                                 const Gap(16),
                                 _GlassDropdown<String>(
-                                  value: _selectedCategory,
+                                  initialValue: _selectedCategory,
                                   label: 'Categoría',
                                   icon: Icons.category_rounded,
                                   items: _kCategories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
@@ -445,7 +446,7 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
                             child: Column(
                               children: [
                                 _GlassDropdown<String>(
-                                  value: _selectedCity,
+                                  initialValue: _selectedCity,
                                   label: 'Ciudad',
                                   hint: 'Selecciona una ciudad',
                                   icon: Icons.location_city_rounded,
@@ -563,7 +564,7 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
                             subtitle: const Text('Permite que los clientes donen sus premios.'),
                             value: _acceptsDonations,
                             onChanged: (v) => setState(() => _acceptsDonations = v),
-                            activeColor: colorScheme.primary,
+                            activeThumbColor: colorScheme.primary,
                             contentPadding: EdgeInsets.zero,
                           ),
                           const Gap(24),
@@ -587,6 +588,50 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
                               child: Text(e.key),
                             )).toList(),
                             onChanged: (v) => setState(() => _cooldownMinutes = v ?? 60),
+                          ),
+                          const Gap(24),
+                          const Text('Pérdida de Racha', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: -0.3)),
+                          const Gap(4),
+                          Text(
+                            'Días de inactividad antes de resetear la racha del cliente a cero.',
+                            style: TextStyle(color: colorScheme.outline, fontSize: 13),
+                          ),
+                          const Gap(12),
+                          DropdownButtonFormField<int>(
+                            value: _kDaysOptions.contains(_streakTimeoutDays) ? _streakTimeoutDays : 3,
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.local_fire_department_rounded, color: Colors.orange),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                              filled: true,
+                              fillColor: colorScheme.surfaceContainerHighest.withAlpha(80),
+                            ),
+                            items: _kDaysOptions.map((d) => DropdownMenuItem(
+                              value: d,
+                              child: Text('$d ${d == 1 ? "día" : "días"}'),
+                            )).toList(),
+                            onChanged: (v) => setState(() => _streakTimeoutDays = v ?? 3),
+                          ),
+                          const Gap(24),
+                          const Text('Suspensión de Beneficios', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: -0.3)),
+                          const Gap(4),
+                          Text(
+                            'Días de inactividad antes de congelar las ventajas VIP del cliente.',
+                            style: TextStyle(color: colorScheme.outline, fontSize: 13),
+                          ),
+                          const Gap(12),
+                          DropdownButtonFormField<int>(
+                            value: _kDaysOptions.contains(_tierTimeoutDays) ? _tierTimeoutDays : 30,
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.ac_unit_rounded, color: Colors.lightBlue),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                              filled: true,
+                              fillColor: colorScheme.surfaceContainerHighest.withAlpha(80),
+                            ),
+                            items: _kDaysOptions.map((d) => DropdownMenuItem(
+                              value: d,
+                              child: Text('$d ${d == 1 ? "día" : "días"}'),
+                            )).toList(),
+                            onChanged: (v) => setState(() => _tierTimeoutDays = v ?? 30),
                           ),
                         ],
                       ),
@@ -753,7 +798,8 @@ class _GlassTextField extends StatelessWidget {
 
 class _GlassDropdown<T> extends StatelessWidget {
   const _GlassDropdown({
-    required this.value,
+    super.key,
+    required this.initialValue,
     required this.items,
     required this.onChanged,
     required this.label,
@@ -761,7 +807,7 @@ class _GlassDropdown<T> extends StatelessWidget {
     this.hint,
   });
 
-  final T? value;
+  final T? initialValue;
   final List<DropdownMenuItem<T>> items;
   final ValueChanged<T?> onChanged;
   final String label;
@@ -772,7 +818,7 @@ class _GlassDropdown<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return DropdownButtonFormField<T>(
-      value: value,
+      initialValue: initialValue,
       items: items,
       onChanged: onChanged,
       validator: (v) => v == null ? 'Selección obligatoria' : null,

@@ -1,18 +1,15 @@
-import 'dart:convert';
+import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
 
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/core/utils/ui_helpers.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
 import 'package:fidelidapp/domain/entities/reward.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+import 'package:go_router/go_router.dart';
 
 /// A premium, animated version of the Stamp Card showing active program progress.
 /// Features a Liquid Wave progress effect and minimalist aesthetic.
@@ -170,7 +167,10 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
                             ),
                           ),
                           if (commerce.userProgress != null && commerce.cooldownMinutes > 0)
-                            const _CooldownBadge(),
+                            _CooldownBadge(
+                              lastTransactionDate: commerce.userProgress!.lastTransactionDate,
+                              cooldownMinutes: commerce.cooldownMinutes,
+                            ),
                         ],
                       ),
                     
@@ -313,14 +313,14 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
                                         );
 
                                         if (confirmed == true && context.mounted) {
-                                          await _redeemReward(context, theme, ref, program, program.rewards.first, brandColor, isDonation: true);
+                                          _showReadyToRedeemDialog(context, theme, program.rewards.first, isDonation: true);
                                         }
                                       } else if (choice == 'redeem' && context.mounted) {
-                                        await _redeemReward(context, theme, ref, program, program.rewards.first, brandColor, isDonation: false);
+                                        _showReadyToRedeemDialog(context, theme, program.rewards.first, isDonation: false);
                                       }
                                     } else {
                                       // Normal flow
-                                      await _redeemReward(context, theme, ref, program, program.rewards.first, brandColor, isDonation: false);
+                                      _showReadyToRedeemDialog(context, theme, program.rewards.first, isDonation: false);
                                     }
                                   }
                                 : null,
@@ -422,163 +422,48 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
     );
   }
 
-  Future<void> _redeemReward(
+  void _showReadyToRedeemDialog(
     BuildContext context,
     ThemeData theme,
-    WidgetRef ref,
-    LoyaltyProgram program,
-    Reward reward,
-    Color brandColor, {
+    Reward reward, {
     required bool isDonation,
-  }) async {
+  }) {
     showDialog(
       context: context,
-      barrierDismissible: false,
-      builder: (ctx) => const Center(child: CircularProgressIndicator()),
-    );
-
-    try {
-      final action = isDonation ? 'donate' : 'redeem';
-
-      // Fetch GPS and token in parallel for efficiency
-      final results = await Future.wait([
-        Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.low,
-            timeLimit: Duration(seconds: 3),
-          ),
-        ).then((p) => p as Position?).catchError((_) => null),
-        FirebaseFunctions.instance
-            .httpsCallable('generateQrToken')
-            .call({
-              'action': action,
-              'programId': program.id,
-              'rewardId': reward.id,
-            }),
-      ]);
-
-      final position = results[0] as Position?;
-      final result = results[1] as HttpsCallableResult;
-      final secureToken = result.data['token'] as String;
-
-      final qrPayload = jsonEncode({
-        'tkn': secureToken,
-        'act': action,
-        'pId': program.id,
-        'rId': reward.id,
-        'lat': position?.latitude,
-        'lng': position?.longitude,
-        'mk': position?.isMocked == true,
-        'ts': DateTime.now().millisecondsSinceEpoch,
-      });
-
-      if (context.mounted) Navigator.pop(context);
-
-      if (!context.mounted) return;
-
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: theme.scaffoldBackgroundColor,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-        ),
-        builder: (ctx) {
-          final displayColor = isDonation ? Colors.redAccent : brandColor;
-          return Padding(
-            padding: const EdgeInsets.all(32.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: displayColor.withAlpha(30),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    isDonation ? Icons.favorite_rounded : Icons.redeem_rounded,
-                    color: displayColor,
-                    size: 40,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  isDonation ? 'Código de Donación' : 'Tu código de Canje',
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  isDonation
-                      ? 'Muestra este código para completar tu donación de: ${reward.name}'
-                      : 'Muestra este código al cajero para reclamar: ${reward.name}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: Colors.grey.shade600,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 32),
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(32),
-                    boxShadow: [
-                      BoxShadow(
-                        color: displayColor.withAlpha(30),
-                        blurRadius: 40,
-                        spreadRadius: -10,
-                        offset: const Offset(0, 20),
-                      ),
-                    ],
-                  ),
-                  child: GestureDetector(
-                    onDoubleTap: () {
-                      Clipboard.setData(ClipboardData(text: qrPayload));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Payload de canje copiado al portapapeles.',
-                          ),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    },
-                    child: QrImageView(
-                      data: qrPayload,
-                      version: QrVersions.auto,
-                      size: 240.0,
-                      backgroundColor: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 32),
-                Text(
-                  'Válido por 5 minutos',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Row(
+          children: [
+            Icon(
+              isDonation ? Icons.favorite_rounded : Icons.stars_rounded,
+              color: isDonation ? Colors.redAccent : Colors.amber.shade700,
             ),
-          );
-        },
-      );
-    } catch (e) {
-      if (context.mounted) Navigator.pop(context);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al generar código: ${e.toString()}'),
-            backgroundColor: theme.colorScheme.error,
+            const SizedBox(width: 8),
+            const Expanded(child: Text('¡Premio Listo!')),
+          ],
+        ),
+        content: Text(
+          isDonation
+              ? 'Muestra tu código QR de Identidad en la caja para registrar tu donación de:\n\n"${reward.name}"'
+              : 'Muestra tu código QR de Identidad al cajero para reclamar tu premio:\n\n"${reward.name}"',
+          style: theme.textTheme.bodyLarge,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('CERRAR'),
           ),
-        );
-      }
-    }
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              context.go(AppRoutes.qr);
+            },
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            label: const Text('VER MI QR'),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -604,8 +489,8 @@ class _LiquidWavePainter extends CustomPainter {
     // Liquid wave height with a minimum progress of 5% to ensure it's always visible
     final effectiveProgress = math.max(progress, 0.05);
     final baseHeight = size.height * (1.0 - effectiveProgress);
-    final amplitude = 6.0; // Wave wave intensity
-    final frequency = 0.015; // Wave frequency
+    const amplitude = 6.0; // Wave wave intensity
+    const frequency = 0.015; // Wave frequency
 
     path.moveTo(0, baseHeight);
     
@@ -627,28 +512,115 @@ class _LiquidWavePainter extends CustomPainter {
   }
 }
 
-class _CooldownBadge extends ConsumerWidget {
-  const _CooldownBadge();
+class _CooldownBadge extends StatefulWidget {
+  const _CooldownBadge({
+    required this.lastTransactionDate,
+    required this.cooldownMinutes,
+  });
+
+  final DateTime? lastTransactionDate;
+  final int cooldownMinutes;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  State<_CooldownBadge> createState() => _CooldownBadgeState();
+}
+
+class _CooldownBadgeState extends State<_CooldownBadge> {
+  Timer? _timer;
+  Duration _remaining = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _calculateRemaining();
+    if (_remaining > Duration.zero) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        _calculateRemaining();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _CooldownBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.lastTransactionDate != widget.lastTransactionDate ||
+        oldWidget.cooldownMinutes != widget.cooldownMinutes) {
+      _calculateRemaining();
+      if (_remaining > Duration.zero && _timer == null) {
+        _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+          _calculateRemaining();
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _calculateRemaining() {
+    if (widget.lastTransactionDate == null || widget.cooldownMinutes <= 0) {
+      if (mounted && _remaining != Duration.zero) {
+        setState(() => _remaining = Duration.zero);
+      }
+      return;
+    }
+
+    final cooldownDuration = Duration(minutes: widget.cooldownMinutes);
+    final expiresAt = widget.lastTransactionDate!.add(cooldownDuration);
+    final now = DateTime.now();
+    
+    final remaining = expiresAt.difference(now);
+    
+    if (remaining.isNegative) {
+      _timer?.cancel();
+      _timer = null;
+      if (mounted && _remaining != Duration.zero) {
+        setState(() => _remaining = Duration.zero);
+      }
+    } else {
+      if (mounted) {
+        setState(() => _remaining = remaining);
+      }
+    }
+  }
+
+  String _formatDuration(Duration d) {
+    final hours = d.inHours;
+    final minutes = d.inMinutes.remainder(60);
+    final seconds = d.inSeconds.remainder(60);
+    
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    } else {
+      return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_remaining <= Duration.zero) return const SizedBox.shrink();
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.red.withAlpha(20),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.timer_outlined, size: 12, color: Colors.redAccent),
-          SizedBox(width: 4),
+          const Icon(Icons.timer_outlined, size: 12, color: Colors.redAccent),
+          const SizedBox(width: 4),
           Text(
-            'EN ESPERA',
-            style: TextStyle(
+            _formatDuration(_remaining),
+            style: const TextStyle(
               color: Colors.redAccent,
               fontSize: 10,
               fontWeight: FontWeight.w900,
+              letterSpacing: 1.2,
             ),
           ),
         ],
@@ -656,3 +628,4 @@ class _CooldownBadge extends ConsumerWidget {
     );
   }
 }
+

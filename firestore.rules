@@ -75,11 +75,9 @@ service cloud.firestore {
       // because during batch sign-up, the user document doesn't exist yet for evaluating get().
       allow create: if isAuthenticated() && request.resource.data.owner_id == request.auth.uid;
 
-      // Update: commerce owner, but subscription fields are server-managed.
-      // NOTE: We allow any authenticated user to update ONLY the 'likes_count' field
-      // to support atomic increments from the client app.
-      allow update: if (isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys() == ['likes_count'].toSet())
-        || (hasCommerceRole()
+      // Update rule split into specific field updates vs owner full updates
+      allow update: if (isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes_count']))
+        || (isAuthenticated() && hasCommerceRole()
             && resource.data.owner_id == request.auth.uid
             && doesNotChange('subscription_status')
             && doesNotChange('subscription_expiry')
@@ -96,6 +94,14 @@ service cloud.firestore {
                       && request.resource.data.is_read == true;
         allow delete: if isOwner(commerceId);
         allow create: if false;
+      }
+
+      // ── /commerces/{commerceId}/issued_gifts/{giftId} ────────────────
+      // Mirror of gifts issued to clients, for commerce-side metrics.
+      // Written and updated ONLY by Cloud Functions (processTransaction, redeemGift).
+      match /issued_gifts/{giftId} {
+        allow read: if isOwner(commerceId);
+        allow write: if false;
       }
     }
 
@@ -165,6 +171,19 @@ service cloud.firestore {
         && doesNotChange('commerce_id');
 
       allow delete: if false; // Soft-delete via is_active = false.
+    }
+
+    // ── /promotions/{promotionId} ──────────────────────────────────────────
+    // Promotions are created/updated by the owning commerce.
+    // All users can read them to see deals.
+    match /promotions/{promotionId} {
+      allow read: if isAuthenticated();
+      
+      allow create: if hasCommerceRole() 
+        && request.resource.data.commerce_id != null;
+
+      allow update, delete: if hasCommerceRole() 
+        && resource.data.commerce_id == request.auth.uid;
     }
 
     // ── /transactions/{txId} ──────────────────────────────────────────────

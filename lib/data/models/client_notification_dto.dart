@@ -24,6 +24,7 @@ class ClientNotificationDto {
     required this.createdAt,
     required this.isRead,
     this.relatedId,
+    this.logoUrl,
   });
 
   factory ClientNotificationDto.fromEntity(ClientNotification n) {
@@ -35,6 +36,7 @@ class ClientNotificationDto {
       createdAt: n.createdAt.toIso8601String(),
       isRead: n.isRead,
       relatedId: n.relatedId,
+      logoUrl: n.logoUrl,
     );
   }
 
@@ -52,6 +54,9 @@ class ClientNotificationDto {
   @JsonKey(name: 'related_id')
   final String? relatedId;
 
+  @JsonKey(name: 'logo_url')
+  final String? logoUrl;
+
   Map<String, dynamic> toJson() => _$ClientNotificationDtoToJson(this);
 
   ClientNotification toEntity() {
@@ -63,6 +68,7 @@ class ClientNotificationDto {
       createdAt: DateTime.parse(createdAt),
       isRead: isRead,
       relatedId: relatedId,
+      logoUrl: logoUrl,
     );
   }
 }

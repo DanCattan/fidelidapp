@@ -40,13 +40,8 @@ export const generateQrToken = functions.https.onCall(
         }
 
         const clientId = request.auth.uid;
-        const { action, programId, rewardId } = (request.data || {}) as {
-            action?: 'redeem' | 'donate',
-            programId?: string,
-            rewardId?: string
-        };
         
-        console.log(`[generateQrToken] User ${clientId} requested token for: ${action || 'earn'}`);
+        console.log(`[generateQrToken] User ${clientId} requested Identity Token`);
 
         const expiresAt = Date.now() + 300000; // 5 minutes
         // Cryptographic nonce — unique per token, used for anti-replay
@@ -56,9 +51,6 @@ export const generateQrToken = functions.https.onCall(
             client_id: clientId,
             expires_at: expiresAt,
             jti,
-            action: action || 'earn',
-            program_id: programId || null,
-            reward_id: rewardId || null,
         };
 
         const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString("base64");
@@ -209,17 +201,6 @@ export const processTransaction = functions.https.onCall(
 
         try {
             return await db.runTransaction(async (tx) => {
-                // ── Atomically mark token as used (anti-replay) ────────────
-                if (tokenJti) {
-                    const usedTokenRef = db.collection("used_tokens").doc(tokenJti);
-                    tx.set(usedTokenRef, {
-                        client_id: clientId,
-                        used_at: new Date(),
-                        // TTL: Firestore TTL policy can auto-delete after 10 min
-                        expires_at: new Date(serverNow + 600000),
-                    });
-                }
-
                 const programSnap = await tx.get(programRef);
 
                 // ── Validate Program Existence ─────────────────────────────────────
@@ -366,8 +347,21 @@ export const processTransaction = functions.https.onCall(
 
                 // Removed redundant points load since we get it safely above
 
+                // ── Atomically mark token as used (anti-replay) ────────────
+                // Placed here to ensure ALL reads (tx.get) have completed before ANY write (tx.set).
+                if (tokenJti) {
+                    const usedTokenRef = db.collection("used_tokens").doc(tokenJti);
+                    tx.set(usedTokenRef, {
+                        client_id: clientId,
+                        used_at: new Date(),
+                        // TTL: Firestore TTL policy can auto-delete after 10 min
+                        expires_at: new Date(serverNow + 600000),
+                    });
+                }
+
                 if (type === "earn") {
                     // ── Earn ────────────────────────────────────────────────────────
+                    console.log(`[EARN] Starting earn flow for client ${clientId}`);
                     let points = pointsAmount ?? programSnap.data()!.points_per_unit;
                     
                     // SECURITY: Prevent malicious scanners from deducting points using "earn" type
@@ -422,6 +416,7 @@ export const processTransaction = functions.https.onCall(
                     // Calculate point multiplier (10% extra per streak point after 1, max +50%)
                     const bonusTiers = Math.min(Math.max(currentStreak - 1, 0), 5); 
                     const multiplier = 1.0 + (bonusTiers * 0.10);
+                    const isBonus = multiplier > 1.0;
                     const finalPoints = Math.floor(points * multiplier);
 
                     const newTotal = currentPoints + finalPoints;
@@ -440,8 +435,6 @@ export const processTransaction = functions.https.onCall(
                     let newStamps = currentStamps;
                     
                     // Only add stamps if we are under the limit. 
-                    // If already over (e.g. program changed from 10 to 5), 
-                    // we keep the 9 but don't add more.
                     if (currentStamps < maxStamps) {
                         newStamps = Math.min(currentStamps + finalPoints, maxStamps);
                     }
@@ -452,53 +445,116 @@ export const processTransaction = functions.https.onCall(
                     
                     totalVisits += 1;
 
-                    // ── Evaluate Surprise Gifts ─────────────────────────────────
-                    let triggeredGift = null;
+                    // ── Evaluate Surprise Gifts (V2) ───────────────────────────────
+                    const clientDisplayName = (clientSnap.data()?.display_name as string) || 'Cliente';
+                    let triggeredGift: any = null;
                     const receivedGiftsIds = (progressData.received_gifts_ids as string[]) || [];
                     
-                    const gamificationSettings = programData.gamification_settings;
-                    if (gamificationSettings && Array.isArray(gamificationSettings.surpriseGifts)) {
-                        const activeGifts = gamificationSettings.surpriseGifts.filter((g: any) => {
-                            if (!g.is_enabled) return false;
-                            if (g.trigger === 'limitedTime' && g.active_until) {
-                                return new Date(g.active_until).getTime() > nowMs;
+                    // ── Robust Gamification Settings Load (Professional Structure) ─────────────────
+                    console.log(`[DEBUG] Checking for gifts in program ${programId}...`);
+                    let gamificationSettings = programData.gamification_settings || commerce.gamification_settings || programData;
+
+                    if (typeof gamificationSettings === 'string') {
+                        try {
+                            console.log(`[DEBUG] Parsing gamificationSettings from string...`);
+                            gamificationSettings = JSON.parse(gamificationSettings);
+                        } catch (e) {
+                            console.error("[DEBUG] Error parsing gamificationSettings JSON:", e);
+                        }
+                    }
+
+                    const giftsArray = gamificationSettings?.surprise_gifts || gamificationSettings?.surpriseGifts;
+                    console.log(`[DEBUG] Gifts found in DB: ${Array.isArray(giftsArray) ? giftsArray.length : 0}`);
+                    
+                    if (gamificationSettings && Array.isArray(giftsArray)) {
+                        const activeGifts = giftsArray.filter((g: any) => {
+                            const isEnabled = g.is_enabled === true || g.isEnabled === true;
+                            const trigger = (g.trigger || g.triggerType || '').toLowerCase();
+                            console.log(`[DEBUG] Gift: "${g.name}" | Enabled: ${isEnabled} | Trigger: ${trigger}`);
+                            
+                            if (!isEnabled) return false;
+                            
+                            if (trigger === 'limitedtime' || trigger === 'limited_time') {
+                                return new Date(g.active_until || g.activeUntil).getTime() > nowMs;
                             }
                             return true;
                         });
 
+                        console.log(`[DEBUG] Active gifts after filtering: ${activeGifts.length}`);
+
+                        functions.logger.info(`[DEBUG] Evaluating gifts for commerce ${commerceId}. Gifts found: ${activeGifts.length}`);
+
                         for (const gift of activeGifts) {
-                            let fires = false;
-                            switch (gift.trigger) {
-                                case 'nextStamp':
-                                    fires = !receivedGiftsIds.includes(gift.id); 
-                                    break;
-                                case 'firstVisitEver':
-                                    fires = totalVisits === 1;
-                                    break;
-                                case 'everyNVisits':
-                                    fires = gift.trigger_value && gift.trigger_value > 0 && (totalVisits % gift.trigger_value === 0);
-                                    break;
-                                case 'tierUpgrade':
-                                    fires = tierUpgraded;
-                                    break;
-                                case 'stampCardComplete':
-                                    fires = newStamps >= (programData.stamp_amount || 10) && currentStamps < (programData.stamp_amount || 10);
-                                    break;
-                                case 'limitedTime':
-                                    fires = !receivedGiftsIds.includes(gift.id); // Only issue once per limited time event
-                                    break;
+                            const giftId = gift.id;
+                            const isSingleUse = (gift.is_single_use !== false) && (gift.isSingleUse !== false);
+                            const alreadyReceived = receivedGiftsIds.includes(giftId);
+
+                            if (isSingleUse && alreadyReceived) {
+                                functions.logger.info(`[DEBUG] Gift "${gift.name}" (${giftId}) SKIPPED: single-use and already received.`);
+                                continue;
                             }
+
+                            let fires = false;
+                            const triggerName = (gift.trigger || gift.triggerType || '').toLowerCase();
+                            console.log(`[EARN] Evaluating trigger "${triggerName}" for gift "${gift.name}"`);
+
+                            if (triggerName === 'nextstamp' || triggerName === 'next_stamp') {
+                                fires = true;
+                            } else if (triggerName === 'firstvisitever' || triggerName === 'first_visit_ever') {
+                                fires = totalVisits === 1;
+                            } else if (triggerName === 'everynvisits' || triggerName === 'every_n_visits') {
+                                const tVal = gift.trigger_value || gift.triggerValue || 0;
+                                fires = tVal > 0 && (totalVisits % tVal === 0);
+                            } else if (triggerName === 'tierupgrade' || triggerName === 'tier_upgrade') {
+                                fires = tierUpgraded;
+                            } else if (triggerName === 'stampcardcomplete' || triggerName === 'stamp_card_complete') {
+                                const stampAmt = programData.stamp_amount || 10;
+                                fires = newStamps >= stampAmt && currentStamps < stampAmt;
+                            } else if (triggerName === 'birthdayweek' || triggerName === 'birthday_week') {
+                                const clientData = clientSnap.data();
+                                const birthDate = clientData?.birth_date as string | undefined;
+                                if (birthDate) {
+                                    const redemptions = (progressData.redemptions_count as number) || 0;
+                                    if (redemptions >= 1) {
+                                        const birth = new Date(birthDate);
+                                        const today = new Date(nowMs);
+                                        const bday = new Date(today.getFullYear(), birth.getMonth(), birth.getDate());
+                                        const diffDays = Math.abs((today.getTime() - bday.getTime()) / 86400000);
+                                        fires = diffDays <= 3.5;
+                                        const yearKey = `${gift.id}_${today.getFullYear()}`;
+                                        if (fires && receivedGiftsIds.includes(yearKey)) fires = false;
+                                        if (fires) receivedGiftsIds.push(yearKey);
+                                    }
+                                }
+                            } else if (triggerName === 'limitedtime' || triggerName === 'limited_time') {
+                                fires = true; // Already filtered by date above
+                            }
+
+                            console.log(`[EARN] Gift "${gift.name}" fires=${fires}`);
 
                             if (fires) {
                                 triggeredGift = gift;
-                                receivedGiftsIds.push(gift.id);
+                                if (isSingleUse) {
+                                    receivedGiftsIds.push(gift.id);
+                                }
                                 break; // Only trigger one gift per transaction
                             }
                         }
                     }
 
+                    console.log(`[EARN] Gift evaluation complete. Triggered: ${triggeredGift ? triggeredGift.name : 'NONE'}`);
+
+                    // ── Apply bonus stamps if gift type is bonus_stamps ──────────
+                    const rt = (triggeredGift?.reward_type || triggeredGift?.rewardType || '').toLowerCase();
+                    const isBonusStamps = rt === 'bonusstamps' || rt === 'bonus_stamps';
+                    
+                    if (triggeredGift && isBonusStamps) {
+                        const bonusAmount = triggeredGift.bonus_stamps_amount || 2;
+                        newStamps = Math.min(newStamps + bonusAmount, maxStamps);
+                        console.log(`[EARN] Bonus stamps applied: +${bonusAmount} → ${newStamps}/${maxStamps}`);
+                    }
+
                     // Append transaction record
-                    const isBonus = multiplier > 1.0;
                     const txRef = db.collection("transactions").doc();
                     tx.set(txRef, {
                         id: txRef.id,
@@ -522,20 +578,56 @@ export const processTransaction = functions.https.onCall(
                         received_gifts_ids: receivedGiftsIds,
                     });
 
+                    // ── Issue Gift Document (V2: by reward type) ─────────────────
                     if (triggeredGift) {
-                        const giftId = db.collection("clients").doc().id; // generate random ID
+                        const giftId = db.collection("clients").doc().id;
                         const expiresAt = new Date(nowMs + (triggeredGift.gift_valid_days || 7) * 24 * 60 * 60 * 1000);
-                        
-                        const receivedGiftData = {
+                        const nowIso = new Date(nowMs).toISOString();
+                        const giftHash = isBonusStamps ? null : crypto.randomBytes(16).toString('hex');
+
+                        const receivedGiftData: Record<string, any> = {
                             commerce_id: commerceId,
                             commerce_name: commerce.name || 'Comercio',
-                            gift_name: triggeredGift.name,
-                            received_at: new Date(nowMs).toISOString(),
-                            expires_at: expiresAt.toISOString(),
+                            commerce_logo_url: commerce.logo_url || null,
+                            gift_name: isBonusStamps
+                                ? triggeredGift.name
+                                : (triggeredGift.redeemable_item_name || triggeredGift.name),
+                            reward_type: triggeredGift.reward_type || 'redeemableItem',
+                            trigger_type: triggeredGift.trigger,
+                            gift_rule_id: triggeredGift.id,
+                            client_name: clientDisplayName,
+                            received_at: nowIso,
+                            expires_at: isBonusStamps ? nowIso : expiresAt.toISOString(),
+                            status: isBonusStamps ? 'redeemed' : 'pending',
+                            redeemed_at: isBonusStamps ? nowIso : null,
                         };
+
+                        if (isBonusStamps) {
+                            receivedGiftData.bonus_stamps_awarded = triggeredGift.bonus_stamps_amount || 2;
+                        } else {
+                            receivedGiftData.hash = giftHash;
+                        }
                         
                         tx.set(clientRef.collection("gifts").doc(giftId), receivedGiftData);
-                        console.log(`[processTransaction] Issued Surprise Gift: "${triggeredGift.name}" to client ${clientId}`);
+
+                        // ── Mirror to commerces/{id}/issued_gifts for metrics ────
+                        tx.set(
+                            db.collection("commerces").doc(commerceId)
+                              .collection("issued_gifts").doc(giftId),
+                            {
+                                client_id: clientId,
+                                client_name: clientDisplayName,
+                                gift_name: receivedGiftData.gift_name,
+                                gift_rule_id: triggeredGift.id,
+                                trigger_type: triggeredGift.trigger,
+                                reward_type: triggeredGift.reward_type || 'redeemableItem',
+                                status: receivedGiftData.status,
+                                issued_at: nowIso,
+                                redeemed_at: receivedGiftData.redeemed_at,
+                            }
+                        );
+
+                        console.log(`[processTransaction] Issued Surprise Gift V2: "${triggeredGift.name}" (${triggeredGift.reward_type || 'redeemableItem'}) to client ${clientId}`);
                     }
 
                     // ── Create Notifications ────────────────────────────────────
@@ -550,6 +642,7 @@ export const processTransaction = functions.https.onCall(
                         created_at: new Date().toISOString(),
                         is_read: false,
                         related_id: commerceId,
+                        logo_url: commerce.logo_url || 'https://firebasestorage.googleapis.com/v0/b/fidelidapp-kgalth.appspot.com/o/assets%2Fdefault_commerce_logo.png?alt=media',
                     });
 
                     // 2. If a gift was triggered, add an extra notification for the client
@@ -563,6 +656,7 @@ export const processTransaction = functions.https.onCall(
                             created_at: new Date().toISOString(),
                             is_read: false,
                             related_id: commerceId,
+                            logo_url: commerce.logo_url || 'https://firebasestorage.googleapis.com/v0/b/fidelidapp-kgalth.appspot.com/o/assets%2Fdefault_commerce_logo.png?alt=media',
                         });
                     }
 
@@ -580,27 +674,32 @@ export const processTransaction = functions.https.onCall(
                             created_at: new Date().toISOString(),
                             is_read: false,
                             related_id: commerceId,
+                            logo_url: commerce.logo_url || 'https://firebasestorage.googleapis.com/v0/b/fidelidapp-kgalth.appspot.com/o/assets%2Fdefault_commerce_logo.png?alt=media',
                         });
                     }
 
                     // 4. Notify COMMERCE owner about the new scan
                     // Commerce owner notifications live in commerces/{id}/notifications
                     const commerceNotifRef = db.collection("commerces").doc(commerceId).collection("notifications").doc();
-                    const clientDisplayName = clientSnap.exists
+                    const fullClientName = clientSnap.exists
                         ? (clientSnap.data()!.display_name as string || 'Un cliente')
                         : 'Un cliente';
+                    // Privacy: Only use the first name for commerce notifications
+                    const clientFirstName = fullClientName.split(' ')[0];
+                    
                     tx.set(commerceNotifRef, {
                         id: commerceNotifRef.id,
-                        title: `${clientDisplayName} acumuló ${finalPoints} sello${finalPoints !== 1 ? 's' : ''}`,
+                        title: `${clientFirstName} acumuló ${finalPoints} sello${finalPoints !== 1 ? 's' : ''}`,
                         body: `Visita #${totalVisits}${streakText}. Total sellos del cliente en este local: ${newStamps}/${programData.stamp_amount || 10}.`,
                         type: 'earn',
                         created_at: new Date().toISOString(),
                         is_read: false,
                         client_id: clientId,
-                        client_name: clientDisplayName,
+                        client_name: clientFirstName, // Also anonymize the field
                     });
 
                     // Firebase backend now uses crypto signatures. Token has no DB representations, logic ends here.
+
 
                     return { 
                         success: true, 
@@ -609,7 +708,9 @@ export const processTransaction = functions.https.onCall(
                         transactionId: txRef.id,
                         triggeredGift: triggeredGift ? {
                             name: triggeredGift.name,
-                            validDays: triggeredGift.gift_valid_days || 7
+                            validDays: triggeredGift.gift_valid_days || 7,
+                            rewardType: triggeredGift.reward_type || 'redeemableItem',
+                            bonusStampsAmount: triggeredGift.bonus_stamps_amount || 0,
                         } : null
                     };
 
@@ -729,16 +830,19 @@ export const processTransaction = functions.https.onCall(
                         created_at: new Date().toISOString(),
                         is_read: false,
                         related_id: commerceId,
+                        logo_url: commerce.logo_url || 'https://firebasestorage.googleapis.com/v0/b/fidelidapp-kgalth.appspot.com/o/assets%2Fdefault_commerce_logo.png?alt=media',
                     });
 
                     // 2. Notify COMMERCE
                     const redeemCommerceNotifRef = db.collection("commerces").doc(commerceId).collection("notifications").doc();
-                    const redeemClientName = clientSnap.exists
+                    const fullRedeemName = clientSnap.exists
                         ? (clientSnap.data()!.display_name as string || 'Un cliente')
                         : 'Un cliente';
+                    const redeemFirstName = fullRedeemName.split(' ')[0];
+                    
                     tx.set(redeemCommerceNotifRef, {
                         id: redeemCommerceNotifRef.id,
-                        title: isDonation ? `❤️ ${redeemClientName} DONÓ: ${reward.name}` : `${redeemClientName} canjeó: ${reward.name}`,
+                        title: isDonation ? `❤️ ${redeemFirstName} DONÓ: ${reward.name}` : `${redeemFirstName} canjeó: ${reward.name}`,
                         body: isDonation
                             ? `El cliente decidió donar su recompensa. Se usaron ${cost} sellos.`
                             : `Se usaron ${cost} sello${cost !== 1 ? 's' : ''}. Stock restante: ${stock === -1 ? 'ilimitado' : stock - 1}.`,
@@ -746,7 +850,7 @@ export const processTransaction = functions.https.onCall(
                         created_at: new Date().toISOString(),
                         is_read: false,
                         client_id: clientId,
-                        client_name: redeemClientName,
+                        client_name: redeemFirstName,
                     });
 
                     console.log(`<- processTransaction SUCCESS (${isDonation ? 'Donate' : 'Redeem'}).`);
@@ -774,6 +878,325 @@ export const processTransaction = functions.https.onCall(
                 `Error interno: ${error.message} - ${error.stack}`
             );
         }
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// previewScan
+//
+// HTTP Callable — Called by Commerce App to identify the client and get info
+// before confirming a transaction. Creates a scan_session.
+// ─────────────────────────────────────────────────────────────────────────────
+export const previewScan = functions.https.onCall(
+    { memory: "256MiB", maxInstances: 50 },
+    async (request) => {
+        if (!request.auth) throw new functions.https.HttpsError("unauthenticated", "Se requiere autenticación.");
+        const callerUid = request.auth.uid;
+        const { qrToken, commerceId } = request.data as { qrToken: string, commerceId: string };
+
+        if (!qrToken || !commerceId) {
+            throw new functions.https.HttpsError("invalid-argument", "qrToken y commerceId son requeridos.");
+        }
+
+        let actualToken = qrToken.trim();
+        if (actualToken.startsWith("{")) {
+            try { actualToken = JSON.parse(actualToken).tkn || actualToken; } catch(e) {}
+        }
+        
+        if (actualToken === "mock_token") {
+            return {
+                sessionId: "mock_session", clientName: "Usuario de Prueba",
+                globalTier: "silver", localTier: "gold", currentStamps: 5, totalVisits: 10
+            };
+        }
+
+        // --- Validate Token ---
+        const tokenParts = actualToken.split(".");
+        if (tokenParts.length !== 2) throw new functions.https.HttpsError("invalid-argument", "Formato de código QR inválido.");
+        const [payloadBase64, providedSignature] = tokenParts;
+        const expectedSignature = crypto.createHmac("sha256", QR_SECRET_KEY).update(payloadBase64).digest("base64");
+        if (expectedSignature !== providedSignature) throw new functions.https.HttpsError("permission-denied", "Código QR inválido.");
+        
+        let tokenData: any;
+        try { tokenData = JSON.parse(Buffer.from(payloadBase64, "base64").toString("utf-8")); } 
+        catch (e) { throw new functions.https.HttpsError("invalid-argument", "QR corrupto."); }
+        
+        const clientId = tokenData.client_id;
+        if (!clientId) throw new functions.https.HttpsError("invalid-argument", "QR incompleto.");
+        if (tokenData.expires_at + 120000 < Date.now()) throw new functions.https.HttpsError("permission-denied", "QR expirado.");
+
+        const tokenJti = tokenData.jti;
+        if (tokenJti) {
+            const usedSnap = await db.collection("used_tokens").doc(tokenJti).get();
+            if (usedSnap.exists) throw new functions.https.HttpsError("already-exists", "Código QR ya usado.");
+        }
+
+        // --- Commerce Check ---
+        const commerceSnap = await db.collection("commerces").doc(commerceId).get();
+        if (!commerceSnap.exists || commerceSnap.data()!.owner_id !== callerUid) {
+            throw new functions.https.HttpsError("permission-denied", "Acceso denegado al comercio.");
+        }
+
+        // --- Client Info ---
+        const clientSnap = await db.collection("clients").doc(clientId).get();
+        const progressSnap = await db.collection("client_commerce_progress").doc(`${clientId}_${commerceId}`).get();
+        
+        const displayName = clientSnap.exists ? (clientSnap.data()!.display_name || "Cliente") : "Cliente Nuevo";
+        const globalTier = clientSnap.exists ? (clientSnap.data()!.tier || "bronze") : "bronze";
+        
+        const pData = progressSnap.exists ? progressSnap.data()! : {};
+        const currentStamps = pData.current_stamps || 0;
+        const currentLocalTier = pData.current_tier || "bronze";
+        const totalVisits = pData.total_visits || 0;
+
+        // --- Active Loyalty Program Check ---
+        const programSnap = await db.collection("commerces").doc(commerceId).collection("loyalty_programs")
+            .where("is_active", "==", true)
+            .limit(1)
+            .get();
+        const maxStamps = programSnap.empty ? 10 : (programSnap.docs[0].data().stamp_amount || 10);
+
+        // --- Inactivity Detection ---
+        const cData = commerceSnap.data()!;
+        const streakTimeout = cData.streak_timeout_days || 3;
+        const tierTimeout = cData.tier_timeout_days || 30;
+        
+        let streakResetWarning = false;
+        let benefitsSuspended = false;
+
+        if (pData.last_transaction_date) {
+            const lastVisit = new Date(pData.last_transaction_date).getTime();
+            const diffDays = (Date.now() - lastVisit) / (1000 * 60 * 60 * 24);
+            
+            if (diffDays > streakTimeout) streakResetWarning = true;
+            if (diffDays > tierTimeout) benefitsSuspended = true;
+        }
+
+        // --- Pending Gifts ---
+        const giftsSnap = await db.collection("clients").doc(clientId).collection("gifts")
+            .where("commerce_id", "==", commerceId)
+            .where("status", "==", "pending")
+            .get();
+        
+        const pendingGifts = giftsSnap.docs
+            .map(doc => ({ id: doc.id, ...doc.data() } as any))
+            .filter(g => new Date(g.expires_at).getTime() > Date.now() && g.reward_type === 'redeemableItem');
+
+        // --- Create Session ---
+        const sessionId = tokenJti || crypto.randomBytes(16).toString("hex");
+
+        await db.collection("scan_sessions").doc(sessionId).set({
+            session_id: sessionId,
+            client_id: clientId,
+            commerce_id: commerceId,
+            token_jti: tokenJti,
+            status: "pending",
+            created_at: new Date(),
+            expires_at: new Date(Date.now() + 5 * 60000), // 5 mins
+            client_snapshot: { 
+                display_name: displayName, 
+                global_tier: globalTier, 
+                local_tier: currentLocalTier, 
+                current_stamps: currentStamps, 
+                max_stamps: maxStamps, 
+                total_visits: totalVisits, 
+                pending_gifts: pendingGifts,
+                streak_reset_warning: streakResetWarning,
+                benefits_suspended: benefitsSuspended
+            }
+        });
+
+        return { sessionId, clientName: displayName, globalTier, localTier: currentLocalTier, currentStamps, maxStamps, totalVisits, pendingGifts, streakResetWarning, benefitsSuspended };
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// confirmSession
+//
+// HTTP Callable — Called by Commerce App to confirm the atomic transaction.
+// Applies dynamic Cycle-based leveling.
+// ─────────────────────────────────────────────────────────────────────────────
+export const confirmSession = functions.https.onCall(
+    { memory: "256MiB", maxInstances: 100 },
+    async (request) => {
+        if (!request.auth) throw new functions.https.HttpsError("unauthenticated", "Auth requerida.");
+        const callerUid = request.auth.uid;
+        const { sessionId, programId, actions } = request.data as any;
+
+        if (!sessionId || !programId || !Array.isArray(actions)) {
+            throw new functions.https.HttpsError("invalid-argument", "Faltan parámetros.");
+        }
+
+        if (sessionId === "mock_session") return { success: true };
+
+        return await db.runTransaction(async (tx) => {
+            const now = new Date();
+            const nowMs = now.getTime();
+
+            const sessionRef = db.collection("scan_sessions").doc(sessionId);
+            const sessionSnap = await tx.get(sessionRef);
+            if (!sessionSnap.exists) throw new functions.https.HttpsError("not-found", "Sesión no encontrada.");
+            
+            const sessionData = sessionSnap.data()!;
+            
+            // --- IDEMPOTENCY CHECK ---
+            if (sessionData.status === "confirmed") {
+                console.log(`[IDEMPOTENCY] Session ${sessionId} already confirmed. Returning cached result.`);
+                return sessionData.last_result || { success: true, is_idempotent: true };
+            }
+
+            if (sessionData.status !== "pending") throw new functions.https.HttpsError("failed-precondition", "Sesión ya no está disponible.");
+            if (new Date(sessionData.expires_at).getTime() < Date.now()) throw new functions.https.HttpsError("deadline-exceeded", "Sesión expirada.");
+
+            const commerceId = sessionData.commerce_id;
+            const clientId = sessionData.client_id;
+            const tokenJti = sessionData.token_jti;
+
+            const commerceSnap = await tx.get(db.collection("commerces").doc(commerceId));
+            if (!commerceSnap.exists || commerceSnap.data()!.owner_id !== callerUid) {
+                throw new functions.https.HttpsError("permission-denied", "Acceso denegado.");
+            }
+
+            const programSnap = await tx.get(db.collection("loyalty_programs").doc(programId));
+            if (!programSnap.exists) throw new functions.https.HttpsError("not-found", "Programa no encontrado.");
+            const programData = programSnap.data()!;
+
+            // Lock session & Token
+            tx.update(sessionRef, { status: "confirmed", confirmed_at: new Date() });
+            // Token lock logic moves into the main confirmed status update later
+            if (tokenJti) {
+                tx.set(db.collection("used_tokens").doc(tokenJti), {
+                    client_id: clientId, used_at: now, expires_at: new Date(nowMs + 600000)
+                });
+            }
+
+            const clientRef = db.collection("clients").doc(clientId);
+            const progressRef = db.collection("client_commerce_progress").doc(`${clientId}_${commerceId}`);
+            
+            const [clientSnap, progressSnap] = await Promise.all([tx.get(clientRef), tx.get(progressRef)]);
+            
+            let clientData = clientSnap.data() || { total_points: 0, tier: "bronze", display_name: "Cliente" };
+            let progressData = progressSnap.data() || { 
+                client_id: clientId, commerce_id: commerceId, total_exp: 0, 
+                current_tier: "bronze", current_stamps: 0, redemptions_count: 0, total_visits: 0,
+                current_streak: 0
+            };
+
+            // --- Recalculate Inactivity in Transaction ---
+            const streakTimeout = commerceSnap.data()!.streak_timeout_days || 3;
+            let currentStreak = progressData.current_streak || 0;
+            
+            if (progressData.last_transaction_date) {
+                const lastVisit = new Date(progressData.last_transaction_date).getTime();
+                const diffDays = (nowMs - lastVisit) / (1000 * 60 * 60 * 24);
+                
+                if (diffDays > streakTimeout) {
+                    console.log(`[STREAK] Resetting streak due to inactivity. Diff: ${diffDays.toFixed(2)} days.`);
+                    currentStreak = 0;
+                }
+            }
+
+            let newStamps = progressData.current_stamps;
+            let globalPoints = clientData.total_points;
+            let totalVisits = progressData.total_visits;
+            let redemptionsCount = progressData.redemptions_count;
+
+            const maxStamps = programData.stamp_amount || 10;
+            // Hybrid Leveling: Base EXP * Diversity is complex to calc here if we don't track diversity, 
+            // so we use a base category weight for now.
+            const expWeight = commerceSnap.data()!.exp_weight || 1.0; 
+
+            for (const act of actions) {
+                if (act.type === 'add_stamp') {
+                    const amount = act.amount || 1;
+                    newStamps += amount;
+                    totalVisits += amount;
+                    
+                    // Increment streak only if it's a new day (or if reset to 0)
+                    if (currentStreak === 0) {
+                        currentStreak = 1;
+                    } else if (progressData.last_transaction_date) {
+                        const lastDate = new Date(progressData.last_transaction_date);
+                        if (lastDate.toDateString() !== now.toDateString()) {
+                            currentStreak += 1;
+                        }
+                    }
+
+                    const globalExpGained = amount * 100 * expWeight;
+                    globalPoints += globalExpGained;
+                    
+                    tx.set(db.collection("transactions").doc(), {
+                        client_id: clientId, commerce_id: commerceId, program_id: programId,
+                        type: "earn", points: globalExpGained, description: `Sello otorgado (Racha: ${currentStreak})`, created_at: now
+                    });
+                } else if (act.type === 'redeem_reward') {
+                    const cost = act.cost || maxStamps;
+                    if (newStamps >= cost) {
+                        newStamps -= cost;
+                        redemptionsCount += 1;
+                        const rewardName = act.rewardName || "Canje de premio";
+                        tx.set(db.collection("transactions").doc(), {
+                            client_id: clientId, commerce_id: commerceId, program_id: programId,
+                            type: "redeem", points: -cost, description: rewardName, created_at: new Date()
+                        });
+                    } else {
+                        throw new functions.https.HttpsError("failed-precondition", "Sellos insuficientes.");
+                    }
+                } else if (act.type === 'redeem_surprise_gift') {
+                    const giftId = act.giftId;
+                    if (!giftId) throw new functions.https.HttpsError("invalid-argument", "giftId faltante.");
+                    const giftRef = clientRef.collection("gifts").doc(giftId);
+                    const giftSnap = await tx.get(giftRef);
+                    if (!giftSnap.exists || giftSnap.data()!.status !== 'pending' || giftSnap.data()!.commerce_id !== commerceId) {
+                        throw new functions.https.HttpsError("failed-precondition", "Regalo inválido o ya canjeado.");
+                    }
+                    const giftName = giftSnap.data()!.gift_name;
+                    tx.update(giftRef, { status: 'redeemed', redeemed_at: new Date().toISOString() });
+                    // update mirror
+                    const mirrorRef = db.collection("commerces").doc(commerceId).collection("issued_gifts").doc(giftId);
+                    tx.update(mirrorRef, { status: 'redeemed', redeemed_at: new Date().toISOString() });
+                    
+                    tx.set(db.collection("transactions").doc(), {
+                        client_id: clientId, commerce_id: commerceId, program_id: programId,
+                        type: "redeem_gift", points: 0, description: `Canje de regalo sorpresa: ${giftName}`, created_at: new Date()
+                    });
+                }
+            }
+
+            // Local Cycles Leveling
+            const completedCycles = redemptionsCount + Math.floor(newStamps / maxStamps);
+            let localTier = "bronze";
+            if (completedCycles >= 7) localTier = "diamond";
+            else if (completedCycles >= 3) localTier = "gold";
+            else if (completedCycles >= 1) localTier = "silver";
+
+            const globalTier = _calcGlobalTier(globalPoints);
+
+            const result = { 
+                success: true, 
+                newStamps, 
+                localTier, 
+                globalTier, 
+                globalPoints,
+                processed_at: now.toISOString()
+            };
+
+            tx.set(clientRef, { ...clientData, id: clientId, total_points: globalPoints, tier: globalTier }, { merge: true });
+            tx.set(progressRef, { 
+                ...progressData, client_id: clientId, commerce_id: commerceId,
+                current_stamps: newStamps, total_visits: totalVisits, redemptions_count: redemptionsCount,
+                current_tier: localTier, current_streak: currentStreak, last_transaction_date: now.toISOString()
+            }, { merge: true });
+
+            // Mark session as confirmed and save result for idempotency
+            tx.update(sessionRef, { 
+                status: "confirmed", 
+                confirmed_at: now,
+                last_result: result 
+            });
+
+            return result;
+        });
     }
 );
 
@@ -868,6 +1291,161 @@ export const cleanupUsedTokens = functions.scheduler.onSchedule(
         expiredQuery.docs.forEach((doc) => batch.delete(doc.ref));
         await batch.commit();
         console.log(`[cleanupUsedTokens] Purged ${expiredQuery.size} expired tokens.`);
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// redeemGift
+//
+// HTTP Callable function — Called by the Commerce Scanner when a client
+// presents a gift redemption QR code. Validates ownership, status, and
+// atomically marks the gift as redeemed.
+//
+// Security:
+//   - Requires Firebase Auth (commerce owner).
+//   - Validates the gift belongs to the calling commerce.
+//   - Uses Firestore Transaction for atomic status change.
+//   - Updates both client's gift doc and commerce's issued_gifts mirror.
+// ─────────────────────────────────────────────────────────────────────────────
+export const redeemGift = functions.https.onCall(
+    { memory: "256MiB", maxInstances: 50 },
+    async (request) => {
+        if (!request.auth) {
+            throw new functions.https.HttpsError("unauthenticated", "Se requiere autenticación.");
+        }
+
+        const callerUid = request.auth.uid;
+        const { clientId, giftId } = request.data as {
+            clientId: string;
+            giftId: string;
+        };
+
+        if (!clientId || !giftId) {
+            throw new functions.https.HttpsError(
+                "invalid-argument",
+                "Se requiere clientId y giftId."
+            );
+        }
+
+        console.log(`[redeemGift] Caller: ${callerUid}, Client: ${clientId}, Gift: ${giftId}`);
+
+        try {
+            return await db.runTransaction(async (tx) => {
+                const giftRef = db.collection("clients").doc(clientId).collection("gifts").doc(giftId);
+                const giftSnap = await tx.get(giftRef);
+
+                if (!giftSnap.exists) {
+                    throw new functions.https.HttpsError("not-found", "Regalo no encontrado.");
+                }
+
+                const gift = giftSnap.data()!;
+
+                // Validate reward type
+                if (gift.reward_type !== 'redeemableItem') {
+                    throw new functions.https.HttpsError(
+                        "failed-precondition",
+                        "Este regalo no requiere canje manual."
+                    );
+                }
+
+                // Validate status
+                if (gift.status === 'redeemed') {
+                    const redeemedDate = gift.redeemed_at
+                        ? new Date(gift.redeemed_at).toLocaleDateString('es-CL')
+                        : 'fecha desconocida';
+                    throw new functions.https.HttpsError(
+                        "already-exists",
+                        `Este regalo ya fue canjeado el ${redeemedDate}.`
+                    );
+                }
+
+                // Validate expiry
+                const expiresAtMs = new Date(gift.expires_at).getTime();
+                if (Date.now() > expiresAtMs) {
+                    throw new functions.https.HttpsError(
+                        "deadline-exceeded",
+                        "Este regalo ha expirado."
+                    );
+                }
+
+                // Validate commerce ownership
+                const commerceId = gift.commerce_id as string;
+                const commerceRef = db.collection("commerces").doc(commerceId);
+                const commerceSnap = await tx.get(commerceRef);
+
+                if (!commerceSnap.exists) {
+                    throw new functions.https.HttpsError("not-found", "Comercio no encontrado.");
+                }
+
+                const commerce = commerceSnap.data()!;
+                if (commerce.owner_id !== callerUid) {
+                    throw new functions.https.HttpsError(
+                        "permission-denied",
+                        "Este regalo pertenece a otro comercio."
+                    );
+                }
+
+                // ── Atomically mark as redeemed ─────────────────────────────
+                const nowIso = new Date().toISOString();
+                tx.update(giftRef, {
+                    status: 'redeemed',
+                    redeemed_at: nowIso,
+                });
+
+                // ── Update mirror in issued_gifts ───────────────────────────
+                const mirrorRef = db.collection("commerces").doc(commerceId)
+                    .collection("issued_gifts").doc(giftId);
+                tx.update(mirrorRef, {
+                    status: 'redeemed',
+                    redeemed_at: nowIso,
+                });
+
+                // ── Notifications ───────────────────────────────────────────
+                const clientRef = db.collection("clients").doc(clientId);
+                const logoUrl = commerce.logo_url || 'https://firebasestorage.googleapis.com/v0/b/fidelidapp-kgalth.appspot.com/o/assets%2Fdefault_commerce_logo.png?alt=media';
+
+                // Client notification
+                const clientNotifRef = clientRef.collection("notifications").doc();
+                tx.set(clientNotifRef, {
+                    id: clientNotifRef.id,
+                    title: `✅ Regalo canjeado: ${gift.gift_name}`,
+                    body: `En ${commerce.name || 'el comercio'}. ¡Disfrútalo!`,
+                    type: 'gift_redeemed',
+                    created_at: nowIso,
+                    is_read: false,
+                    related_id: commerceId,
+                    logo_url: logoUrl,
+                });
+
+                // Commerce notification
+                const commerceNotifRef = db.collection("commerces").doc(commerceId)
+                    .collection("notifications").doc();
+                tx.set(commerceNotifRef, {
+                    id: commerceNotifRef.id,
+                    title: `🎁 Regalo canjeado: ${gift.gift_name}`,
+                    body: `${gift.client_name || 'Un cliente'} canjeó su regalo sorpresa.`,
+                    type: 'gift_redeemed',
+                    created_at: nowIso,
+                    is_read: false,
+                    client_id: clientId,
+                    client_name: gift.client_name || 'Cliente',
+                });
+
+                console.log(`[redeemGift] SUCCESS: "${gift.gift_name}" redeemed by client ${clientId} at commerce ${commerceId}`);
+                return {
+                    success: true,
+                    giftName: gift.gift_name,
+                    commerceName: commerce.name,
+                };
+            });
+        } catch (error: any) {
+            if (error instanceof functions.https.HttpsError) throw error;
+            console.error("[redeemGift] Unexpected error:", error);
+            throw new functions.https.HttpsError(
+                "internal",
+                `Error interno: ${error.message}`
+            );
+        }
     }
 );
 

@@ -84,6 +84,18 @@ class AnimationTrigger extends _$AnimationTrigger {
     );
   }
 
+  void triggerSuccess(String title, [String? subtitle]) {
+    _audioPlayer.play(AssetSource('sounds/success.mp3')).catchError((_) {});
+    state = AnimationState(
+      title: title,
+      subtitle: subtitle,
+      icon: Icons.check_circle_outline_rounded,
+      isPlaying: true,
+      isConfetti: true,
+      isError: false,
+    );
+  }
+
   void stop() {
     state = state.copyWith(isPlaying: false);
   }

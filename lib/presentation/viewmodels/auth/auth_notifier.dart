@@ -211,14 +211,8 @@ class AuthNotifier extends _$AuthNotifier {
         };
         // Uses set with merge to ensure no errors if the document wasn't fully created
         batch.set(firestore.collection('clients').doc(uid), clientUpdates, SetOptions(merge: true));
-      } else if (role == 'commerce') {
-        // Just sync display name and photo just in case
-        final commerceUpdates = {
-          if (data.containsKey('display_name')) 'owner_name': data['display_name'],
-        };
-        batch.set(firestore.collection('commerces').doc(uid), commerceUpdates, SetOptions(merge: true));
       }
-
+      
       await batch.commit();
       ref.invalidateSelf();
       return null;

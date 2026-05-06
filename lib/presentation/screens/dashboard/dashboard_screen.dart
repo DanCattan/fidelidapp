@@ -4,35 +4,26 @@
 // Wired to real Firestore data via Riverpod providers.
 // ─────────────────────────────────────────────────────────────────────────────
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/core/theme/app_colors.dart';
-
 import 'package:fidelidapp/domain/entities/loyalty_transaction.dart';
 import 'package:fidelidapp/domain/entities/subscription_status.dart';
 import 'package:fidelidapp/domain/entities/transaction_type.dart';
+import 'package:fidelidapp/presentation/screens/commerce/tier_benefits_config_screen.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
-import 'package:fidelidapp/presentation/viewmodels/client/client_notifier.dart';
-import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
-import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';
-import 'package:fidelidapp/presentation/viewmodels/loyalty/loyalty_program_notifier.dart';
-import 'package:fidelidapp/presentation/viewmodels/notification/notification_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifications_notifier.dart';
+import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
+import 'package:fidelidapp/presentation/viewmodels/loyalty/loyalty_program_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/transaction/transaction_notifier.dart';
-import 'package:fidelidapp/presentation/widgets/achievements_modal.dart';
 import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
 import 'package:fidelidapp/presentation/widgets/app_loading_indicator.dart';
-import 'package:fidelidapp/presentation/widgets/gamified_commerce_card.dart';
+import 'package:fidelidapp/presentation/widgets/commerce/loyalty_quick_config_card.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fidelidapp/presentation/widgets/global_level_card.dart';
 import 'package:gap/gap.dart';
-import 'package:fidelidapp/presentation/screens/commerce/tier_benefits_config_screen.dart';
-import 'package:fidelidapp/presentation/widgets/commerce/loyalty_quick_config_card.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 

@@ -45,6 +45,8 @@ class CommerceDto {
       c.gamificationSettings,
     ),
     cooldownMinutes: c.cooldownMinutes,
+    streakTimeoutDays: c.streakTimeoutDays,
+    tierTimeoutDays: c.tierTimeoutDays,
     geofenceRadius: c.geofenceRadius,
     geofenceActive: c.geofenceActive,
     openingHours: c.openingHours,
@@ -82,6 +84,8 @@ class CommerceDto {
     this.totalRedemptions,
     this.gamificationSettings,
     this.cooldownMinutes,
+    this.streakTimeoutDays,
+    this.tierTimeoutDays,
     this.geofenceRadius,
     this.geofenceActive,
     this.openingHours,
@@ -153,6 +157,12 @@ class CommerceDto {
   @JsonKey(name: 'cooldown_minutes', defaultValue: 0)
   final int? cooldownMinutes;
 
+  @JsonKey(name: 'streak_timeout_days', defaultValue: 3)
+  final int? streakTimeoutDays;
+
+  @JsonKey(name: 'tier_timeout_days', defaultValue: 30)
+  final int? tierTimeoutDays;
+
   @JsonKey(name: 'geofence_radius', defaultValue: 200)
   final int? geofenceRadius;
 
@@ -206,6 +216,8 @@ class CommerceDto {
     gamificationSettings:
         gamificationSettings?.toEntity() ?? const GamificationSettings(),
     cooldownMinutes: cooldownMinutes ?? 0,
+    streakTimeoutDays: streakTimeoutDays ?? 3,
+    tierTimeoutDays: tierTimeoutDays ?? 30,
     geofenceRadius: geofenceRadius ?? 200,
     geofenceActive: geofenceActive ?? false,
     openingHours: openingHours,

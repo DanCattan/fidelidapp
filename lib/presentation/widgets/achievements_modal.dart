@@ -1,5 +1,4 @@
 // lib/presentation/widgets/achievements_modal.dart
-import 'dart:ui';
 
 import 'package:fidelidapp/domain/entities/achievement.dart';
 import 'package:fidelidapp/domain/entities/client.dart';

@@ -85,6 +85,7 @@ dependencies:
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
   syncfusion_flutter_pdfviewer: ^28.1.33
+  visibility_detector: ^0.4.0+2
 
 dev_dependencies:
   flutter_test:

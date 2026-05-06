@@ -30,6 +30,7 @@ class ClientNotification {
     required this.createdAt,
     this.isRead = false,
     this.relatedId,
+    this.logoUrl,
   });
 
   final String id;
@@ -39,6 +40,7 @@ class ClientNotification {
   final DateTime createdAt;
   final bool isRead;
   final String? relatedId;
+  final String? logoUrl;
 
   ClientNotification copyWith({
     String? id,
@@ -48,6 +50,7 @@ class ClientNotification {
     DateTime? createdAt,
     bool? isRead,
     String? relatedId,
+    String? logoUrl,
   }) {
     return ClientNotification(
       id: id ?? this.id,
@@ -57,6 +60,7 @@ class ClientNotification {
       createdAt: createdAt ?? this.createdAt,
       isRead: isRead ?? this.isRead,
       relatedId: relatedId ?? this.relatedId,
+      logoUrl: logoUrl ?? this.logoUrl,
     );
   }
 

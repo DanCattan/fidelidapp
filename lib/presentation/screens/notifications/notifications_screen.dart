@@ -144,12 +144,22 @@ class _NotificationTile extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: iconColor.withAlpha(30),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(iconData, color: iconColor, size: 24),
+                child: notification.logoUrl != null
+                    ? ClipOval(
+                        child: Image.network(
+                          notification.logoUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Icon(iconData, color: iconColor, size: 24),
+                        ),
+                      )
+                    : Icon(iconData, color: iconColor, size: 24),
               ),
               const Gap(16),
               Expanded(

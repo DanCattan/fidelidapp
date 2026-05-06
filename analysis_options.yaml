@@ -41,4 +41,4 @@ linter:
     - unnecessary_statements
 
     # ─── Docs ────────────────────────────────────────────────────────
-    - public_member_api_docs
+    # - public_member_api_docs

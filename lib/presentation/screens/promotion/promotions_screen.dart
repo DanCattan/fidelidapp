@@ -5,9 +5,9 @@ import 'package:fidelidapp/domain/entities/promotion.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/promotion/promotion_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/promotion/promotion_providers.dart';
+import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
@@ -18,8 +18,18 @@ class PromotionsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final commerce = ref.watch(currentCommerceProvider);
     if (commerce == null) {
-      return const Scaffold(
-        body: Center(child: Text('No se encontró el comercio.')),
+      return Scaffold(
+        appBar: AppBar(title: const Text('Tus Promociones')),
+        body: const Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Identificando comercio...'),
+            ],
+          ),
+        ),
       );
     }
 
@@ -47,9 +57,9 @@ class PromotionsScreen extends ConsumerWidget {
           if (promotions.isEmpty) {
             return AppEmptyState(
               icon: Icons.campaign_rounded,
-              title: 'No hay promociones activas',
-              message: 'No hay promociones activas por el momento. Crea una para atraer más clientes.',
-              actionLabel: 'Crear Primera Promo',
+              title: 'No hay promociones',
+              message: 'Crea promociones para atraer a más clientes y fidelizarlos.',
+              actionLabel: 'Crear Promo',
               onAction: () {
                 if (!isPremiumTier) {
                   _showPremiumSnackBar(context);
@@ -68,8 +78,23 @@ class PromotionsScreen extends ConsumerWidget {
             },
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        loading: () => const Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Cargando promociones...'),
+            ],
+          ),
+        ),
+        error: (e, _) => AppEmptyState(
+          icon: Icons.error_outline_rounded,
+          title: 'Error al cargar',
+          message: 'No pudimos obtener tus promociones. Revisa tu conexión.',
+          actionLabel: 'Reintentar',
+          onAction: () => ref.invalidate(commercePromotionsProvider(commerce.id)),
+        ),
       ),
     );
   }

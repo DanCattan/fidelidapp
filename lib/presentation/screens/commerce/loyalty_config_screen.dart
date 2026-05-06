@@ -6,20 +6,20 @@
 import 'package:fidelidapp/core/di/injection.dart';
 import 'package:fidelidapp/core/logging/app_logger.dart';
 import 'package:fidelidapp/core/theme/app_colors.dart';
+import 'package:fidelidapp/domain/entities/commerce_progress.dart';
 import 'package:fidelidapp/domain/entities/gamification_settings.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
 import 'package:fidelidapp/domain/entities/reward.dart';
+import 'package:fidelidapp/domain/entities/subscription_tier.dart';
 import 'package:fidelidapp/domain/use_cases/commerce/create_loyalty_program_use_case.dart';
 import 'package:fidelidapp/domain/use_cases/commerce/update_loyalty_program_use_case.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/loyalty/loyalty_program_notifier.dart';
 import 'package:fidelidapp/presentation/widgets/app_loading_indicator.dart';
+import 'package:fidelidapp/presentation/widgets/commerce/animated_stamp_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fidelidapp/domain/entities/commerce_progress.dart';
-import 'package:fidelidapp/domain/entities/subscription_tier.dart';
-import 'package:fidelidapp/presentation/widgets/commerce/animated_stamp_card.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 
@@ -418,7 +418,7 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
                                   : null,
                               boxShadow: isSelected
                                   ? [
-                                      BoxShadow(color: Colors.black26, blurRadius: 4),
+                                      const BoxShadow(color: Colors.black26, blurRadius: 4),
                                     ]
                                   : null,
                             ),

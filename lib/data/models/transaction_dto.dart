@@ -2,9 +2,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // DTO for [LoyaltyTransaction]. Serializes to/from Firestore `transactions/`.
 // ─────────────────────────────────────────────────────────────────────────────
+import 'package:cloud_firestore/cloud_firestore.dart' as cf;
 import 'package:fidelidapp/domain/entities/loyalty_transaction.dart';
 import 'package:fidelidapp/domain/entities/transaction_type.dart';
-import 'package:cloud_firestore/cloud_firestore.dart' as cf;
 import 'package:json_annotation/json_annotation.dart';
 
 part 'transaction_dto.g.dart';

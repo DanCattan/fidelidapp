@@ -1,8 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:fidelidapp/core/services/location_service.dart';
-
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:fidelidapp/core/services/location_service.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';

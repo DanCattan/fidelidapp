@@ -1,4 +1,4 @@
-﻿// lib/presentation/screens/account/account_screen.dart
+// lib/presentation/screens/account/account_screen.dart
 // ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
 // Unified profile + settings screen for both Clients and Commerce users.
 // ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ
@@ -9,18 +9,18 @@ import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/core/theme/app_colors.dart';
 import 'package:fidelidapp/domain/entities/app_user.dart';
 import 'package:fidelidapp/domain/entities/transaction_type.dart';
+import 'package:fidelidapp/presentation/screens/client/client_gifts_screen.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/client/client_notifier.dart';
-import 'package:fidelidapp/presentation/screens/client/client_gifts_screen.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifications_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/loyalty/loyalty_program_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/settings/theme_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/transaction/transaction_notifier.dart';
 import 'package:fidelidapp/presentation/widgets/app_loading_indicator.dart';
+import 'package:fidelidapp/presentation/widgets/global_level_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fidelidapp/presentation/widgets/global_level_card.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 

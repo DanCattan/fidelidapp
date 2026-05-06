@@ -537,16 +537,16 @@ class _FavCardState extends State<_FavCard>
                                 ),
                               ],
                             ),
-                            child: Row(
+                            child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.stars_rounded,
                                   color: Colors.black,
                                   size: 12,
                                 ),
-                                const Gap(4),
-                                const Text(
+                                Gap(4),
+                                Text(
                                   '¡CANJEA!',
                                   style: TextStyle(
                                     color: Colors.black,
@@ -569,18 +569,19 @@ class _FavCardState extends State<_FavCard>
                   padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
                       Text(
                         widget.commerce.name,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w900,
                           letterSpacing: -0.2,
+                          fontSize: 13,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const Gap(2),
+                      const Gap(1),
                       Row(
                         children: [
                           Icon(
@@ -724,33 +725,6 @@ class _ArcPainter extends CustomPainter {
   bool shouldRepaint(_ArcPainter old) => old.fill != fill;
 }
 
-// ── Stamp dots ────────────────────────────────────────────────────────────────
-class _StampDots extends StatelessWidget {
-  const _StampDots({required this.stamps, required this.accentColor});
-  final int stamps;
-  final Color accentColor;
-
-  @override
-  Widget build(BuildContext context) {
-    const total = 5; // display max 5 dots for compactness
-    return Row(
-      children: List.generate(total, (i) {
-        final filled = i < stamps;
-        return Padding(
-          padding: const EdgeInsets.only(right: 3),
-          child: Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: filled ? accentColor : accentColor.withAlpha(35),
-            ),
-          ),
-        );
-      }),
-    );
-  }
-}
 
 // ── Spring Heart ──────────────────────────────────────────────────────────────
 class _SpringHeart extends StatefulWidget {

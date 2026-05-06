@@ -26,10 +26,10 @@ class MainShellScreen extends ConsumerWidget {
     if (user == null) {
       return Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: Center(
+        body: const Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
+            children: [
               AppLoadingIndicator(),
               Gap(16),
               Text('Preparando sesión...', style: TextStyle(color: Colors.grey)),
@@ -65,23 +65,18 @@ class MainShellScreen extends ConsumerWidget {
               label: 'Reportes',
             ),
             NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined),
-              selectedIcon: Icon(Icons.inventory_2),
-              label: 'Productos',
-            ),
-            NavigationDestination(
               icon: Icon(Icons.person_outline),
               selectedIcon: Icon(Icons.person),
               label: 'Perfil',
             ),
           ]
         : [
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home),
               label: 'Inicio',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.receipt_long_outlined),
               selectedIcon: Icon(Icons.receipt_long),
               label: 'Historial',
@@ -128,12 +123,12 @@ class MainShellScreen extends ConsumerWidget {
               ),
               label: '',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.favorite_border_rounded),
               selectedIcon: Icon(Icons.favorite_rounded),
               label: 'Favoritos',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.person_outline),
               selectedIcon: Icon(Icons.person),
               label: 'Perfil',
@@ -143,7 +138,14 @@ class MainShellScreen extends ConsumerWidget {
     // Branch Mapping: Client skips index 3 (/activity)
     int mapBranchToIndex(int branch) {
       if (isCommerce) {
-        return branch;
+        // Commerce mapping after removing Products (branch 4)
+        // 0: Inicio, 1: Escanear, 2: Clientes, 3: Reportes, 5: Perfil
+        if (branch == 0) return 0;
+        if (branch == 1) return 1;
+        if (branch == 2) return 2;
+        if (branch == 3) return 3;
+        if (branch == 5) return 4;
+        return 0;
       }
       
       if (branch == 0) return 0; // Inicio -> Tab 0
@@ -156,7 +158,12 @@ class MainShellScreen extends ConsumerWidget {
 
     int mapIndexToBranch(int index) {
       if (isCommerce) {
-        return index;
+        if (index == 0) return 0;
+        if (index == 1) return 1;
+        if (index == 2) return 2;
+        if (index == 3) return 3;
+        if (index == 4) return 5; // Perfil was index 5 in shell branches
+        return 0;
       }
       
       if (index == 0) return 0; // Tab 0 -> Inicio

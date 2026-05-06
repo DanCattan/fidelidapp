@@ -3,7 +3,6 @@
 // The flagship card for the client lobby. Uses gamification data.
 // ─────────────────────────────────────────────────────────────────────────────
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:fidelidapp/core/utils/ui_helpers.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/commerce_tier.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
@@ -88,10 +87,7 @@ class _GamifiedCommerceCardState extends ConsumerState<GamifiedCommerceCard>
 
     final tierColor = _getTierColor(tier);
 
-    final iconData = UiHelpers.getStampIconData(program?.stampIcon);
-    final brandColor = program?.brandColor != null
-        ? UiHelpers.getColorFromHex(program!.brandColor)
-        : tierColor;
+
 
     final displayBanner =
         widget.commerce.bannerUrl ??
@@ -340,7 +336,7 @@ class _GamifiedCommerceCardState extends ConsumerState<GamifiedCommerceCard>
                                     ),
                                   ),
                                   const Gap(12),
-                                  Icon(
+                                  const Icon(
                                     Icons.redeem_rounded,
                                     color: Colors.white70,
                                     size: 14,

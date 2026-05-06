@@ -7,6 +7,7 @@ import 'dart:math';
 
 import 'package:fidelidapp/domain/entities/gamification_settings.dart';
 import 'package:fidelidapp/domain/entities/surprise_gift.dart';
+import 'package:fidelidapp/presentation/screens/commerce/gift_metrics_screen.dart';
 import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_settings_notifier.dart';
 import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
 import 'package:fidelidapp/presentation/widgets/app_loading_indicator.dart';
@@ -29,6 +30,16 @@ class SurpriseGiftConfigScreen extends ConsumerWidget {
         title: const Text('Regalos Sorpresa'),
         centerTitle: false,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.analytics_outlined),
+            tooltip: 'Métricas',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const GiftMetricsScreen(),
+              ),
+            ),
+          ),
           settingsAsync.whenOrNull(
                 data: (settings) => IconButton(
                   icon: const Icon(Icons.add_rounded),
@@ -279,6 +290,28 @@ class _GiftRuleCard extends StatelessWidget {
                   ),
               ],
             ),
+            const Gap(4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: gift.rewardType == GiftRewardType.bonusStamps
+                    ? Colors.orange.withAlpha(25)
+                    : cs.primaryContainer.withAlpha(60),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                gift.rewardType == GiftRewardType.bonusStamps
+                    ? '🎯 ${gift.bonusStampsAmount} sellos extra'
+                    : '🎁 ${gift.redeemableItemName ?? gift.name}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: gift.rewardType == GiftRewardType.bonusStamps
+                      ? Colors.orange.shade700
+                      : cs.primary,
+                  fontSize: 11,
+                ),
+              ),
+            ),
           ],
         ),
         trailing: Row(
@@ -287,7 +320,7 @@ class _GiftRuleCard extends StatelessWidget {
             Switch.adaptive(
               value: gift.isEnabled,
               onChanged: onToggle,
-              activeColor: cs.primary,
+              activeTrackColor: cs.primary,
             ),
             PopupMenuButton<String>(
               icon: Icon(Icons.more_vert_rounded, color: cs.outline),
@@ -337,11 +370,15 @@ class _GiftEditorSheet extends StatefulWidget {
 
 class _GiftEditorSheetState extends State<_GiftEditorSheet> {
   final _nameCtrl = TextEditingController();
+  final _itemNameCtrl = TextEditingController();
   SurpriseTrigger _trigger = SurpriseTrigger.nextStamp;
   int _triggerValue = 5;
   int _validDays = 7;
   bool _hasTimeWindow = false;
   DateTime? _activeUntil;
+  GiftRewardType _rewardType = GiftRewardType.redeemableItem;
+  int _bonusStampsAmount = 2;
+  bool _isSingleUse = true;
 
   @override
   void initState() {
@@ -353,12 +390,17 @@ class _GiftEditorSheetState extends State<_GiftEditorSheet> {
       _validDays = g.giftValidDays;
       _hasTimeWindow = g.activeUntil != null;
       _activeUntil = g.activeUntil;
+      _rewardType = g.rewardType;
+      _bonusStampsAmount = g.bonusStampsAmount;
+      _itemNameCtrl.text = g.redeemableItemName ?? '';
+      _isSingleUse = g.isSingleUse;
     }
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _itemNameCtrl.dispose();
     super.dispose();
   }
 
@@ -377,8 +419,14 @@ class _GiftEditorSheetState extends State<_GiftEditorSheet> {
           ? _triggerValue
           : null,
       isEnabled: widget.existing?.isEnabled ?? true,
+      isSingleUse: _isSingleUse,
       activeUntil: _hasTimeWindow ? _activeUntil : null,
       giftValidDays: _validDays,
+      rewardType: _rewardType,
+      bonusStampsAmount: _bonusStampsAmount,
+      redeemableItemName: _rewardType == GiftRewardType.redeemableItem
+          ? (_itemNameCtrl.text.trim().isNotEmpty ? _itemNameCtrl.text.trim() : null)
+          : null,
     );
     widget.onSave(gift);
     Navigator.pop(context);
@@ -440,6 +488,84 @@ class _GiftEditorSheetState extends State<_GiftEditorSheet> {
               ),
               const Gap(20),
 
+              // Reward Type
+              Text(
+                '¿Qué recibe el cliente?',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Gap(8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: GiftRewardType.values.map((t) {
+                  final selected = _rewardType == t;
+                  return FilterChip(
+                    label: Text(
+                      t.label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: selected ? cs.onPrimaryContainer : cs.onSurface,
+                        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                    avatar: Icon(
+                      t == GiftRewardType.bonusStamps
+                          ? Icons.content_copy_rounded
+                          : Icons.card_giftcard_rounded,
+                      size: 16,
+                      color: selected ? cs.primary : cs.outline,
+                    ),
+                    selected: selected,
+                    onSelected: (_) => setState(() => _rewardType = t),
+                    selectedColor: cs.primaryContainer,
+                    checkmarkColor: cs.primary,
+                    side: BorderSide(
+                      color: selected ? cs.primary : cs.outline.withAlpha(80),
+                      width: 1,
+                    ),
+                    backgroundColor: cs.surface,
+                  );
+                }).toList(),
+              ),
+              const Gap(12),
+
+              // Conditional: bonus stamps amount or item name
+              if (_rewardType == GiftRewardType.bonusStamps)
+                Row(
+                  children: [
+                    Text('Cantidad de sellos extra:',
+                        style: theme.textTheme.bodyMedium),
+                    const Gap(12),
+                    DropdownButton<int>(
+                      value: _bonusStampsAmount,
+                      items: [2, 3, 5]
+                          .map((n) => DropdownMenuItem(
+                                value: n,
+                                child: Text('$n sellos'),
+                              ))
+                          .toList(),
+                      onChanged: (v) =>
+                          setState(() => _bonusStampsAmount = v ?? 2),
+                    ),
+                  ],
+                )
+              else
+                TextField(
+                  controller: _itemNameCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Nombre del premio',
+                    hintText: 'Ej: Café gratis, Postre de regalo',
+                    prefixIcon: const Icon(Icons.local_offer_rounded),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    helperText: 'Si lo dejas vacío se usará el nombre del regalo.',
+                  ),
+                ),
+              const Gap(20),
+
               // Trigger
               Text(
                 '¿Cuándo se entrega?',
@@ -454,7 +580,14 @@ class _GiftEditorSheetState extends State<_GiftEditorSheet> {
                 children: SurpriseTrigger.values.map((t) {
                   final selected = _trigger == t;
                   return FilterChip(
-                    label: Text(t.label, style: const TextStyle(fontSize: 12)),
+                    label: Text(
+                      t.label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: selected ? cs.onPrimaryContainer : cs.onSurface,
+                        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
                     selected: selected,
                     onSelected: (_) => setState(() => _trigger = t),
                     selectedColor: cs.primaryContainer,
@@ -468,6 +601,35 @@ class _GiftEditorSheetState extends State<_GiftEditorSheet> {
                   );
                 }).toList(),
               ),
+
+              // Birthday week anti-fraud info
+              if (_trigger == SurpriseTrigger.birthdayWeek) ...[
+                const Gap(12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withAlpha(20),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.amber.withAlpha(60)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline_rounded,
+                          size: 18, color: Colors.amber),
+                      const Gap(8),
+                      Expanded(
+                        child: Text(
+                          'Solo aplica si el cliente ya completó al menos 1 tarjeta de sellos.',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: Colors.amber.shade800,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               // If every N visits — show N picker
               if (_trigger == SurpriseTrigger.everyNVisits) ...[
@@ -507,7 +669,13 @@ class _GiftEditorSheetState extends State<_GiftEditorSheet> {
                 children: [1, 3, 7, 14, 30].map((d) {
                   final selected = _validDays == d;
                   return ChoiceChip(
-                    label: Text('${d}d'),
+                    label: Text(
+                      '${d}d',
+                      style: TextStyle(
+                        color: selected ? cs.onPrimaryContainer : cs.onSurface,
+                        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
                     selected: selected,
                     onSelected: (_) => setState(() => _validDays = d),
                     selectedColor: cs.primaryContainer,
@@ -520,6 +688,23 @@ class _GiftEditorSheetState extends State<_GiftEditorSheet> {
                 }).toList(),
               ),
               const Gap(20),
+
+              // Single Use Toggle
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _isSingleUse,
+                onChanged: (v) => setState(() => _isSingleUse = v),
+                title: const Text(
+                  'Uso único',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  _isSingleUse
+                      ? 'El cliente lo recibe solo una vez.'
+                      : 'El cliente puede recibirlo múltiples veces.',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
 
               // Time window toggle
               SwitchListTile(

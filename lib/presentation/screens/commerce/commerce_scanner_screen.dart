@@ -1,25 +1,22 @@
 import 'dart:convert';
-import 'dart:ui';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fidelidapp/core/di/injection.dart';
-import 'package:fidelidapp/core/logging/app_logger.dart';
 import 'package:fidelidapp/core/theme/app_colors.dart';
-import 'package:fidelidapp/domain/entities/surprise_gift.dart';
-import 'package:fidelidapp/domain/use_cases/client/accumulate_points_use_case.dart';
-import 'package:fidelidapp/domain/use_cases/client/redeem_reward_use_case.dart';
 import 'package:fidelidapp/presentation/viewmodels/animation/animation_trigger_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/commerce/commerce_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/loyalty/loyalty_program_notifier.dart';
-import 'package:fidelidapp/presentation/widgets/app_loading_indicator.dart';
-import 'package:fidelidapp/presentation/widgets/surprise_gift_overlay.dart';
+import 'package:fidelidapp/presentation/widgets/commerce/client_preview_overlay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 class CommerceScannerScreen extends ConsumerStatefulWidget {
   const CommerceScannerScreen({super.key});
@@ -29,22 +26,45 @@ class CommerceScannerScreen extends ConsumerStatefulWidget {
       _CommerceScannerScreenState();
 }
 
-class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
+class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> with WidgetsBindingObserver {
   final MobileScannerController _controller = MobileScannerController(
     detectionSpeed: DetectionSpeed.noDuplicates,
     formats: [BarcodeFormat.qrCode],
   );
   final AudioPlayer _audioPlayer = AudioPlayer();
   bool _isProcessing = false;
-  // Efficiency: Local cache of gift IDs already issued to clients in this session
-  // to prevent duplicate writes due to double-taps or UI lags.
-  final Set<String> _issuedGifts = {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     _audioPlayer.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_controller.value.isInitialized) return;
+    
+    switch (state) {
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+        _controller.stop();
+        break;
+      case AppLifecycleState.resumed:
+        if (!_isProcessing) {
+          _controller.start();
+        }
+        break;
+    }
   }
 
   // Timestamp of the last successful scan to prevent "crazy" rapid accumulation.
@@ -70,167 +90,159 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
     if (_isProcessing) return;
 
     setState(() => _isProcessing = true);
-    if (!isSimulation) {
-      try {
-        await _controller.stop();
-      } catch (_) {}
-    }
 
     try {
-      final data = jsonDecode(rawValue);
+      final data = jsonDecode(rawValue) as Map<String, dynamic>;
+
+      // ── Gift Redemption QR (V2) ─────────────────────────────────────
+      final qrType = data['type'] as String?;
+      if (qrType == 'gift_redeem') {
+        final giftId = data['gId'] as String?;
+        final commerceId = data['cId'] as String?;
+        final clientId = data['clId'] as String?;
+        if (giftId == null || commerceId == null || clientId == null) {
+          throw Exception('QR de regalo incompleto.');
+        }
+        await _handleGiftRedeem(giftId, commerceId, clientId);
+        return;
+      }
+
       final qrToken = data['tkn'] as String?;
-      final action = data['act'] as String? ?? 'scan';
-      final clientLat = data['lat'] as double?;
-      final clientLng = data['lng'] as double?;
+      final clientLat = (data['lat'] as num?)?.toDouble();
+      final clientLng = (data['lng'] as num?)?.toDouble();
 
       if (qrToken == null) throw Exception('Código no válido.');
 
+      final commerce = ref.read(currentCommerceProvider);
+      if (commerce == null) throw Exception('Comercio no cargado.');
+
       // ── Local Geolocation Verification ────────────────────────────────
-      // Minimal resource consumption: perform a first check on the device
-      if (clientLat != null && clientLng != null) {
-        final commerce = ref.read(currentCommerceProvider);
-        if (commerce != null &&
-            commerce.latitude != null &&
-            commerce.longitude != null) {
-          final distance = Geolocator.distanceBetween(
-            clientLat,
-            clientLng,
-            commerce.latitude!,
-            commerce.longitude!,
-          );
-          AppLogger.i(
-            'CommerceScannerScreen',
-            'Local distance check: ${distance.toStringAsFixed(1)}m',
-          );
-
-          if (distance > 500) {
-            throw Exception(
-              'El cliente está muy lejos del local (${distance.toInt()}m).',
-            );
-          }
+      if (clientLat != null && clientLng != null && commerce.latitude != null && commerce.longitude != null) {
+        final distance = Geolocator.distanceBetween(
+          clientLat, clientLng, commerce.latitude!, commerce.longitude!,
+        );
+        if (distance > 500) {
+          throw Exception('El cliente está muy lejos del local (${distance.toInt()}m).');
         }
       }
 
-      if (action == 'redeem' || action == 'donate') {
-        final programId = data['pId'] as String?;
-        final rewardId = data['rId'] as String?;
-        if (programId == null || rewardId == null) {
-          throw Exception('Datos incompletos.');
-        }
-        await _showRedeemDialog(qrToken, programId, rewardId, isDonation: action == 'donate');
-      } else {
-        // Automatically award 1 stamp as requested
-        await _awardPointsAutomatically(qrToken);
-        await _triggerSuccessOverlay();
-      }
-    } catch (e) {
-      ref.read(animationTriggerProvider.notifier).triggerError(
-        'Fallo de escaneo',
-        e.toString().replaceAll('Exception: ', ''),
+      // ── Preview Phase ───────────────────────────────────────────────────
+      final functions = getIt<FirebaseFunctions>();
+      final result = await functions.httpsCallable('previewScan').call({
+        'qrToken': qrToken,
+        'commerceId': commerce.id,
+      });
+
+      final previewData = Map<String, dynamic>.from(result.data);
+
+      if (!mounted) return;
+
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => ClientPreviewOverlay(
+          previewData: previewData,
+          onCancel: () => Navigator.pop(ctx),
+          onSuccess: () {
+            Navigator.pop(ctx);
+            _triggerSuccessOverlay();
+          },
+        ),
+      );
+    } on Exception catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error al procesar: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       if (mounted) {
-        // Debounce lock: Wait 3.5 seconds before accepting another scan 
-        // to prevent rapid duplicate point accumulation ("como loco")
-        await Future.delayed(const Duration(milliseconds: 3500));
-        if (mounted) {
-          setState(() => _isProcessing = false);
-          if (!isSimulation) {
-            try {
-              await _controller.start();
-            } catch (_) {}
-          }
-        }
+        setState(() => _isProcessing = false);
       }
     }
   }
 
-  Future<void> _awardPointsAutomatically(String qrToken) async {
+
+
+
+  /// Handles gift redemption scanned from a client's gift QR code.
+  Future<void> _handleGiftRedeem(String giftId, String commerceId, String clientId) async {
     final commerce = ref.read(currentCommerceProvider);
-    final programs = await ref.read(commerceProgramsProvider.future);
-    if (commerce == null || programs.isEmpty) return;
+    if (commerce == null) return;
 
-    final program = programs.first;
-
-
-    final res = await getIt<AccumulatePointsUseCase>()(
-      AccumulatePointsParams(
-        qrToken: qrToken,
-        programId: program.id,
-        commerceId: commerce.id,
-        points: 1,
-        description: 'Acción Rápida',
-      ),
-    ).run();
-
-    if (!mounted) return;
-
-    res.fold(
-      (f) => ref.read(animationTriggerProvider.notifier).triggerError(
-        'Error de puntos',
-        f.message,
-      ),
-      (res) async {
-        _triggerSuccessOverlay();
-        // ── Surprise Gift Evaluation ─────────────────────────────────────
-        // Pass the result (clientId/transactionId) for meticulous evaluation
-        await _evaluateAndShowSurpriseGift(res);
-      },
-    );
-  }
-
-  /// Evaluates if a gift was triggered by the backend after a successful earn.
-  /// The backend handles the persistence, we just show the overlay.
-  Future<void> _evaluateAndShowSurpriseGift(
-    AccumulatePointsResult result,
-  ) async {
-    try {
-      final triggeredGift = result.triggeredGift;
-      if (triggeredGift == null || !mounted) return;
-
-      final commerce = ref.read(currentCommerceProvider);
-      if (commerce == null) return;
-
-      final clientId = result.clientId;
-      if (clientId.isEmpty) return;
-
-      final giftName = triggeredGift['name'] as String?;
-      final validDays = (triggeredGift['validDays'] as num?)?.toInt() ?? 7;
-      if (giftName == null) return;
-
-      // Defensive Issuing & Idempotency: skip if already issued this session
-      final cacheKey = '${clientId}_$giftName';
-      if (_issuedGifts.contains(cacheKey)) {
-        if (kDebugMode) {
-          AppLogger.i(
-            'CommerceScannerScreen',
-            'Gift $giftName already displayed. Skipping.',
-          );
-        }
-        return;
-      }
-      _issuedGifts.add(cacheKey);
-
-      // The backend already persisted this, we are just mocking a ReceivedGift
-      // to feed into the UI overlay using the exact same name and valid parameters.
-      final now = DateTime.now();
-      final expiry = now.add(Duration(days: validDays));
-
-      final received = ReceivedGift(
-        id: 'from_backend',
-        commerceId: commerce.id,
-        commerceName: commerce.name,
-        giftName: giftName,
-        receivedAt: now,
-        expiresAt: expiry,
+    // Validate this is the right commerce
+    if (commerce.id != commerceId) {
+      ref.read(animationTriggerProvider.notifier).triggerError(
+        'Comercio incorrecto',
+        'Este regalo pertenece a otro comercio.',
       );
+      return;
+    }
 
-      // Show the overlay
-      if (mounted) {
-        await SurpriseGiftOverlay.show(context, gift: received);
-      }
-    } catch (e) {
-      AppLogger.e('CommerceScannerScreen', 'Error checking surprise gifts', e);
+    // Show confirmation dialog
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Row(
+          children: [
+            Icon(Icons.card_giftcard_rounded, color: Colors.green),
+            Gap(8),
+            Text('Canjear Regalo'),
+          ],
+        ),
+        content: const Text(
+          '¿Confirmar entrega del regalo al cliente?\n\nEsta acción no se puede deshacer.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirmar Entrega'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final functions = FirebaseFunctions.instanceFor(region: 'us-central1');
+      final result = await functions.httpsCallable('redeemGift').call({
+        'giftId': giftId,
+        'clientId': clientId,
+      });
+
+      if (!mounted) return;
+
+      final data = result.data as Map<String, dynamic>;
+      final giftName = data['giftName'] as String? ?? 'Regalo';
+
+      ref.read(animationTriggerProvider.notifier).triggerSuccess(
+        '¡Regalo canjeado!',
+        'Se entregó: $giftName',
+      );
+    } on FirebaseFunctionsException catch (e) {
+      if (!mounted) return;
+      ref.read(animationTriggerProvider.notifier).triggerError(
+        'Error de canje',
+        e.message ?? 'No se pudo canjear el regalo.',
+      );
+    } on Exception catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: ${e.toString()}'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
@@ -267,134 +279,6 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
     );
   }
 
-  Future<void> _showRedeemDialog(
-    String qrToken,
-    String programId,
-    String rewardId, {
-    required bool isDonation,
-  }) async {
-    final commerce = ref.read(currentCommerceProvider);
-    final programs = await ref.read(commerceProgramsProvider.future);
-    if (commerce == null) return;
-
-    final program = programs.firstWhere((p) => p.id == programId);
-    final reward = program.rewards.firstWhere((r) => r.id == rewardId);
-    bool isLoading = false;
-    final color = isDonation ? Colors.redAccent : _getColorFromHex(program.brandColor);
-
-    if (!mounted) return;
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Container(
-          decoration: BoxDecoration(
-            color: Theme.of(ctx).scaffoldBackgroundColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(40)),
-          ),
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isDonation ? Icons.favorite_rounded : Icons.redeem_rounded,
-                color: color,
-                size: 64,
-              ),
-              const Gap(16),
-              Text(
-                isDonation ? 'Donación de Recompensa' : 'Solicitud de Canje',
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-              ),
-              const Gap(8),
-              Text(
-                isDonation
-                    ? 'El cliente desea DONAR: ${reward.name}'
-                    : 'El cliente quiere: ${reward.name}',
-                style: const TextStyle(fontSize: 18),
-                textAlign: TextAlign.center,
-              ),
-              const Gap(40),
-              if (isLoading)
-                Center(child: CircularProgressIndicator(color: color))
-              else
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 18),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: const Text('Rechazar'),
-                      ),
-                    ),
-                    const Gap(12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () async {
-                          setModalState(() => isLoading = true);
-                          final res = await getIt<RedeemRewardUseCase>()(
-                            RedeemRewardParams(
-                              qrToken: qrToken,
-                              programId: programId,
-                              commerceId: commerce.id,
-                              rewardId: rewardId,
-                              type: isDonation ? 'donate' : 'redeem',
-                            ),
-                          ).run();
-                          if (!ctx.mounted) return;
-                          res.fold(
-                            (f) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(
-                                  content: Text(f.message),
-                                  backgroundColor: Colors.red,
-                                ),
-                              );
-                              setModalState(() => isLoading = false);
-                            },
-                            (_) {
-                              Navigator.pop(ctx);
-                              _triggerSuccessOverlay();
-                            },
-                          );
-                        },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: color,
-                          padding: const EdgeInsets.symmetric(vertical: 18),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: Text(
-                          isDonation ? 'Aceptar Donación' : 'Aprobar',
-                          style: const TextStyle(fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Color _getColorFromHex(String? hex) {
-    if (hex == null || hex.isEmpty) return AppColors.seed;
-    final buffer = StringBuffer();
-    if (hex.length == 6 || hex.length == 7) buffer.write('ff');
-    buffer.write(hex.replaceFirst('#', ''));
-    return Color(int.parse(buffer.toString(), radix: 16));
-  }
-
   Future<void> _triggerSuccessOverlay() async {
     if (!mounted) return;
     try {
@@ -412,7 +296,21 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          MobileScanner(controller: _controller, onDetect: _onDetect),
+          VisibilityDetector(
+            key: const Key('commerce-scanner-visibility'),
+            onVisibilityChanged: (info) {
+              if (info.visibleFraction == 0.0) {
+                // Tab is no longer visible
+                _controller.stop();
+              } else {
+                // Tab is visible again
+                if (!_isProcessing) {
+                  _controller.start();
+                }
+              }
+            },
+            child: MobileScanner(controller: _controller, onDetect: _onDetect),
+          ),
 
           // Custom Premium Glass Overlay
           Positioned.fill(
@@ -469,7 +367,7 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(color: Colors.white.withAlpha(40)),
                   ),
-                  child: Row(
+                  child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
@@ -477,8 +375,8 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
                         color: AppColors.accent,
                         size: 20,
                       ),
-                      const Gap(12),
-                      const Text(
+                      Gap(12),
+                      Text(
                         'Escaneo Inteligente Activo',
                         style: TextStyle(
                           color: Colors.white,
@@ -518,7 +416,19 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> {
                 Icons.arrow_back_ios_new_rounded,
                 color: Colors.white,
               ),
-              onPressed: () => Navigator.pop(context),
+              onPressed: () async {
+                await _controller.stop();
+                if (mounted) {
+                  // If we are in the Shell (StatefulNavigationShell), we should go to branch 0
+                  // instead of popping, because this screen is a branch in a ShellRoute.
+                  try {
+                    context.go('/main');
+                  } catch (_) {
+                    // Fallback if not in a shell
+                    Navigator.of(context).maybePop();
+                  }
+                }
+              },
             ),
           ),
         ],

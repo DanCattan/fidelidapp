@@ -1,6 +1,6 @@
+import 'package:fidelidapp/core/utils/url_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
-import 'package:fidelidapp/core/utils/url_utils.dart';
 
 class PdfViewerScreen extends StatelessWidget {
 

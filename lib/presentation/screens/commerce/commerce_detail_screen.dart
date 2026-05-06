@@ -1,24 +1,26 @@
 // lib/presentation/screens/commerce/commerce_detail_screen.dart
-import 'dart:ui';
-import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-
+import 'package:fidelidapp/core/di/injection.dart';
+import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/commerce_tier.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
-import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
-import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';
-import 'package:fidelidapp/presentation/viewmodels/loyalty/loyalty_program_notifier.dart';
-import 'package:fidelidapp/presentation/widgets/commerce/animated_stamp_card.dart';
-import 'package:fidelidapp/presentation/viewmodels/transaction/transaction_notifier.dart';
-import 'package:gap/gap.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:fidelidapp/domain/entities/surprise_gift.dart';
+import 'package:fidelidapp/domain/use_cases/client/toggle_commerce_like_use_case.dart';
 import 'package:fidelidapp/presentation/screens/commerce/commerce_map_screen.dart';
 import 'package:fidelidapp/presentation/screens/commerce/pdf_viewer_screen.dart';
-import 'package:fidelidapp/core/di/injection.dart';
-import 'package:fidelidapp/domain/use_cases/client/toggle_commerce_like_use_case.dart';
+import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
+import 'package:fidelidapp/presentation/viewmodels/client/client_gifts_notifier.dart';
+import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';
+import 'package:fidelidapp/presentation/viewmodels/loyalty/loyalty_program_notifier.dart';
+import 'package:fidelidapp/presentation/viewmodels/transaction/transaction_notifier.dart';
+import 'package:fidelidapp/presentation/widgets/commerce/animated_stamp_card.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gap/gap.dart';
+import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class CommerceDetailScreen extends ConsumerStatefulWidget {
   const CommerceDetailScreen({super.key, required this.commerce});
@@ -211,6 +213,8 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                   ),
                   const SizedBox(height: 32),
                 ],
+                _buildSurpriseGiftsSection(context, theme, upToDateCommerce),
+                const Gap(32),
                 _buildActivityHistory(context, theme, upToDateCommerce),
                 const SizedBox(height: 50),
               ]),
@@ -218,6 +222,159 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildSurpriseGiftsSection(
+    BuildContext context,
+    ThemeData theme,
+    Commerce commerce,
+  ) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final gifts = ref.watch(giftsForCommerceProvider(commerce.id));
+        final pendingGifts =
+            gifts.where((g) => g.status == ReceivedGiftStatus.pending).toList();
+
+        if (pendingGifts.isEmpty) return const SizedBox.shrink();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Regalos Sorpresa',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.pink.withAlpha(20),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${pendingGifts.length} POR RECLAMAR',
+                    style: const TextStyle(
+                      color: Colors.pink,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const Gap(16),
+            SizedBox(
+              height: 140,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: pendingGifts.length,
+                itemBuilder: (context, index) {
+                  final gift = pendingGifts[index];
+                  return Container(
+                    width: 280,
+                    margin: const EdgeInsets.only(right: 16),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Colors.pink.shade400, Colors.deepOrangeAccent],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.pink.withAlpha(30),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withAlpha(40),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.card_giftcard_rounded,
+                            color: Colors.white,
+                            size: 28,
+                          ),
+                        ),
+                        const Gap(16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                gift.giftName,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 16,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const Gap(4),
+                              Text(
+                                SurpriseTriggerX.fromString(gift.triggerType ?? '').label,
+                                style: TextStyle(
+                                  color: Colors.white.withAlpha(200),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const Gap(8),
+                              ElevatedButton(
+                                onPressed: () {
+                                  // Navigate to the gifts wallet to redeem
+                                  GoRouter.of(context)
+                                      .push(AppRoutes.clientGifts);
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: Colors.pink,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  minimumSize: const Size(0, 32),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'VER CÓDIGO',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -478,8 +635,9 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
       } else if (await canLaunchUrl(appleMapsUrl)) {
         await launchUrl(appleMapsUrl, mode: LaunchMode.externalApplication);
       } else {
-        if (context.mounted)
+        if (context.mounted) {
           _showNotAvailable(context, 'No se pudo abrir el mapa');
+        }
       }
     } else {
       _showNotAvailable(context, 'Ubicación no configurada');

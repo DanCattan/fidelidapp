@@ -38,6 +38,8 @@ class Commerce {
     this.userProgress,
     this.gamificationSettings = const GamificationSettings(),
     this.cooldownMinutes = 0,
+    this.streakTimeoutDays = 3,
+    this.tierTimeoutDays = 30,
     this.geofenceRadius = 200,
     this.geofenceActive = false,
     this.openingHours,
@@ -130,6 +132,12 @@ class Commerce {
   /// Waiting time (in minutes) required between stamps for the same client.
   final int cooldownMinutes;
 
+  /// Maximum days between visits before resetting the streak.
+  final int streakTimeoutDays;
+
+  /// Maximum days between visits before suspending tier benefits.
+  final int tierTimeoutDays;
+
   /// Radius in meters to trigger proximity alerts.
   final int geofenceRadius;
 
@@ -194,6 +202,8 @@ class Commerce {
     CommerceProgress? userProgress,
     GamificationSettings? gamificationSettings,
     int? cooldownMinutes,
+    int? streakTimeoutDays,
+    int? tierTimeoutDays,
     int? geofenceRadius,
     bool? geofenceActive,
     String? openingHours,
@@ -232,6 +242,8 @@ class Commerce {
       userProgress: userProgress ?? this.userProgress,
       gamificationSettings: gamificationSettings ?? this.gamificationSettings,
       cooldownMinutes: cooldownMinutes ?? this.cooldownMinutes,
+      streakTimeoutDays: streakTimeoutDays ?? this.streakTimeoutDays,
+      tierTimeoutDays: tierTimeoutDays ?? this.tierTimeoutDays,
       geofenceRadius: geofenceRadius ?? this.geofenceRadius,
       geofenceActive: geofenceActive ?? this.geofenceActive,
       openingHours: openingHours ?? this.openingHours,
@@ -324,6 +336,8 @@ class Commerce {
           totalRedemptions == other.totalRedemptions &&
           userProgress == other.userProgress &&
           cooldownMinutes == other.cooldownMinutes &&
+          streakTimeoutDays == other.streakTimeoutDays &&
+          tierTimeoutDays == other.tierTimeoutDays &&
           openingHours == other.openingHours &&
           menuUrl == other.menuUrl &&
           phone == other.phone &&
@@ -354,6 +368,8 @@ class Commerce {
       totalRedemptions.hashCode ^
       userProgress.hashCode ^
       cooldownMinutes.hashCode ^
+      streakTimeoutDays.hashCode ^
+      tierTimeoutDays.hashCode ^
       (openingHours?.hashCode ?? 0) ^
       (menuUrl?.hashCode ?? 0) ^
       (phone?.hashCode ?? 0) ^
