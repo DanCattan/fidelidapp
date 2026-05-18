@@ -5,6 +5,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fidelidapp/core/errors/failures.dart';
 import 'package:fidelidapp/core/logging/app_logger.dart';
+import 'package:fidelidapp/domain/entities/card_customization.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
 import 'package:fidelidapp/domain/entities/reward.dart';
 import 'package:fidelidapp/domain/repositories/i_loyalty_program_repository.dart';
@@ -140,6 +141,18 @@ final class LoyaltyProgramRepositoryImpl implements ILoyaltyProgramRepository {
       );
     }).toList();
 
+    CardCustomization? customization;
+    if (data['customization'] != null) {
+      final cMap = data['customization'] as Map<String, dynamic>;
+      customization = CardCustomization(
+        skinId: cMap['skin_id'] as String?,
+        customStampUrl: cMap['custom_stamp_url'] as String?,
+        backgroundType: cMap['background_type'] as String?,
+        holographicEnabled: cMap['holographic_enabled'] as bool? ?? false,
+        auraStyle: cMap['aura_style'] as String? ?? 'solar',
+      );
+    }
+
     return LoyaltyProgram(
       id: doc.id,
       commerceId: data['commerce_id'] as String,
@@ -153,6 +166,7 @@ final class LoyaltyProgramRepositoryImpl implements ILoyaltyProgramRepository {
       stampAmount: (data['stamp_amount'] as num?)?.toInt() ?? 10,
       stampIcon: data['stamp_icon'] as String?,
       brandColor: data['brand_color'] as String?,
+      customization: customization,
     );
   }
 
@@ -165,6 +179,14 @@ final class LoyaltyProgramRepositoryImpl implements ILoyaltyProgramRepository {
     'stamp_amount': program.stampAmount,
     'stamp_icon': program.stampIcon,
     'brand_color': program.brandColor,
+    if (program.customization != null)
+      'customization': {
+        if (program.customization!.skinId != null) 'skin_id': program.customization!.skinId,
+        if (program.customization!.customStampUrl != null) 'custom_stamp_url': program.customization!.customStampUrl,
+        if (program.customization!.backgroundType != null) 'background_type': program.customization!.backgroundType,
+        'holographic_enabled': program.customization!.holographicEnabled,
+        'aura_style': program.customization!.auraStyle,
+      },
     'created_at': FieldValue.serverTimestamp(),
     'rewards': program.rewards
         .map(

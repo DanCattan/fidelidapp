@@ -44,9 +44,9 @@ class GlassToast extends StatelessWidget {
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withAlpha(51),
-                      blurRadius: 25,
-                      offset: const Offset(0, 8),
+                      color: Colors.black.withAlpha(30),
+                      blurRadius: 15,
+                      offset: const Offset(0, 5),
                     ),
                   ],
                 ),

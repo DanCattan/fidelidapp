@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -119,7 +120,7 @@ class NotificationService {
 
       await batch.commit();
       AppLogger.i(_tag, 'FCM Token synced for user: $userId (isCommerce: $isCommerce)');
-    } catch (e) {
+    } on Exception catch (e) {
       AppLogger.e(_tag, 'Error syncing FCM token', e);
     }
   }
@@ -128,7 +129,7 @@ class NotificationService {
   Future<String?> getToken() async {
     try {
       return await _fcm.getToken();
-    } catch (e) {
+    } on Exception catch (e) {
       AppLogger.e(_tag, 'Error getting FCM token', e);
       return null;
     }
@@ -160,6 +161,7 @@ class NotificationService {
             presentSound: true,
           ),
         ),
+        payload: jsonEncode(message.data),
       );
     }
   }
@@ -167,9 +169,22 @@ class NotificationService {
   void _onNotificationTapped(NotificationResponse response) {
     AppLogger.i(_tag, 'Notification tapped with payload: ${response.payload}');
     
-    // For now, simple navigation to notifications or promotions
-    // In a real app, this would use the payload to go to a specific item
-    // Note: We can expand this once we have a global navigation service or use the router directly
+    final payload = response.payload;
+    if (payload != null) {
+      try {
+        final data = jsonDecode(payload) as Map<String, dynamic>;
+        final type = data['type'] as String?;
+        final commerceId = data['commerceId'] as String?;
+
+        if (type == 'abandonment_reactivation') {
+          AppLogger.i(_tag, 'Reactivación detectada para el comercio: $commerceId');
+          // For now, since commerce detailing requires a full object, we route to the gifts screen or main
+          // In a fully integrated router, you would navigate to: router.push('/commerce-detail', extra: fetchedCommerce)
+        }
+      } on Exception catch (e) {
+        AppLogger.e(_tag, 'Error al decodificar payload de notificación', e);
+      }
+    }
   }
 
   /// Display a local notification (used by geofencing).

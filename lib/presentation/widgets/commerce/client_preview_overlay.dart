@@ -90,7 +90,7 @@ class _ClientPreviewOverlayState extends ConsumerState<ClientPreviewOverlay> {
       }
     } on FirebaseFunctionsException catch (e) {
       if (mounted) setState(() => _error = e.message ?? 'Error del servidor');
-    } catch (e) {
+    } on Exception catch (e) {
       if (mounted) setState(() => _error = 'Error inesperado: $e');
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -156,7 +156,7 @@ class _ClientPreviewOverlayState extends ConsumerState<ClientPreviewOverlay> {
           if (streakResetWarning || benefitsSuspended) ...[
             const Gap(20),
             if (streakResetWarning)
-              _WarningBanner(
+              const _WarningBanner(
                 icon: Icons.local_fire_department_rounded,
                 color: Colors.orange,
                 title: 'Racha Reiniciada',
@@ -164,7 +164,7 @@ class _ClientPreviewOverlayState extends ConsumerState<ClientPreviewOverlay> {
               ),
             if (streakResetWarning && benefitsSuspended) const Gap(8),
             if (benefitsSuspended)
-              _WarningBanner(
+              const _WarningBanner(
                 icon: Icons.ac_unit_rounded,
                 color: Colors.lightBlue,
                 title: 'Beneficios Congelados',
@@ -175,11 +175,12 @@ class _ClientPreviewOverlayState extends ConsumerState<ClientPreviewOverlay> {
           const Gap(24),
           
           // Loyalty Section
+          // Loyalty Section
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: canRedeem ? Colors.amber.withValues(alpha: 0.1) : theme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(24),
               border: canRedeem ? Border.all(color: Colors.amber.withValues(alpha: 0.5), width: 2) : Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.2)),
             ),
             child: Column(
@@ -188,37 +189,40 @@ class _ClientPreviewOverlayState extends ConsumerState<ClientPreviewOverlay> {
                 Text(
                   canRedeem ? '🌟 ¡Recompensa Disponible!' : 'Acciones de Fidelización:',
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
                     color: canRedeem ? Colors.amber.shade700 : theme.colorScheme.onSurface,
                   ),
                 ),
-                const Gap(8),
-                CheckboxListTile(
-                  value: _addStamp,
-                  onChanged: (val) => setState(() => _addStamp = val ?? false),
-                  title: const Text('Sumar 1 Sello de Visita'),
-                  subtitle: Text('Progreso: $currentStamps / $maxStamps'),
-                  contentPadding: EdgeInsets.zero,
+                const Gap(16),
+                _ActionToggleCard(
+                  title: 'Sumar 1 Sello de Visita',
+                  subtitle: 'Progreso: $currentStamps / $maxStamps',
+                  icon: Icons.add_circle_rounded,
+                  isActive: _addStamp,
                   activeColor: canRedeem ? Colors.amber.shade700 : theme.colorScheme.primary,
+                  onTap: () => setState(() => _addStamp = !_addStamp),
                 ),
-                if (canRedeem)
-                  CheckboxListTile(
-                    value: _redeemReward,
-                    onChanged: (val) => setState(() => _redeemReward = val ?? false),
-                    title: const Text('Canjear Recompensa Regular'),
-                    subtitle: const Text('Descuenta los sellos necesarios'),
-                    contentPadding: EdgeInsets.zero,
+                if (canRedeem) ...[
+                  const Gap(12),
+                  _ActionToggleCard(
+                    title: 'Canjear Recompensa',
+                    subtitle: 'Descuenta los sellos necesarios',
+                    icon: Icons.card_giftcard_rounded,
+                    isActive: _redeemReward,
                     activeColor: Colors.amber.shade700,
+                    onTap: () => setState(() => _redeemReward = !_redeemReward),
                   ),
-                if (canRedeem && program != null && program.rewards.length > 1)
+                ],
+                if (canRedeem && _redeemReward && program != null && program.rewards.length > 1)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                    padding: const EdgeInsets.only(top: 16.0),
                     child: DropdownButtonFormField<String>(
                       initialValue: _selectedRewardId,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Seleccionar Premio',
-                        border: OutlineInputBorder(),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       ),
                       items: program.rewards.map((r) {
                         return DropdownMenuItem(
@@ -229,8 +233,6 @@ class _ClientPreviewOverlayState extends ConsumerState<ClientPreviewOverlay> {
                       onChanged: (val) => setState(() => _selectedRewardId = val),
                     ),
                   ),
-                if (!canRedeem)
-                  const SizedBox.shrink(),
               ],
             ),
           ),
@@ -239,27 +241,28 @@ class _ClientPreviewOverlayState extends ConsumerState<ClientPreviewOverlay> {
           if ((widget.previewData['pendingGifts'] as List?)?.isNotEmpty == true) ...[
             const Gap(16),
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: const Color(0xFF1A0033).withValues(alpha: 0.8), // Deep purple
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: const Color(0xFF00FFFF).withValues(alpha: 0.6), width: 2), // Cyan border
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF4B0082).withValues(alpha: 0.5),
+                    color: const Color(0xFF4B0082).withValues(alpha: 0.3),
                     blurRadius: 15,
-                    spreadRadius: 2,
+                    spreadRadius: 1,
                   ),
                 ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  const Gap(16),
+                  const Row(
                     children: [
-                      const Icon(Icons.auto_awesome, color: Color(0xFF00FFFF), size: 20),
-                      const Gap(8),
-                      const Text(
+                      Icon(Icons.auto_awesome, color: Color(0xFF00FFFF), size: 20),
+                      Gap(8),
+                      Text(
                         'REGALOS MISTERIOSOS DETECTADOS',
                         style: TextStyle(
                           fontWeight: FontWeight.w900,
@@ -270,30 +273,30 @@ class _ClientPreviewOverlayState extends ConsumerState<ClientPreviewOverlay> {
                       ),
                     ],
                   ),
-                  const Gap(12),
-                  ...((widget.previewData['pendingGifts'] as List).map((dynamic g) {
-                    final giftId = g['id'] as String;
-                    final giftName = g['gift_name'] as String? ?? 'Regalo Sorpresa';
-                    return Theme(
-                      data: Theme.of(context).copyWith(
-                        unselectedWidgetColor: Colors.white54,
-                      ),
-                      child: CheckboxListTile(
-                        value: _selectedGifts.contains(giftId),
-                        onChanged: (val) {
+                  const Gap(16),
+                  ...((widget.previewData['pendingGifts'] as List).map((g) {
+                    final giftMap = g as Map<String, dynamic>;
+                    final giftId = giftMap['id'] as String;
+                    final giftName = giftMap['gift_name'] as String? ?? 'Regalo Sorpresa';
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8.0),
+                      child: _ActionToggleCard(
+                        title: giftName,
+                        subtitle: 'Canjear sin costo de sellos',
+                        icon: Icons.flash_on_rounded,
+                        isActive: _selectedGifts.contains(giftId),
+                        activeColor: const Color(0xFF00FFFF),
+                        inactiveColor: Colors.white24,
+                        textColor: Colors.white,
+                        onTap: () {
                           setState(() {
-                            if (val == true) {
-                              _selectedGifts.add(giftId);
-                            } else {
+                            if (_selectedGifts.contains(giftId)) {
                               _selectedGifts.remove(giftId);
+                            } else {
+                              _selectedGifts.add(giftId);
                             }
                           });
                         },
-                        title: Text(giftName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        subtitle: const Text('Canjear sin costo de sellos', style: TextStyle(color: Colors.white70)),
-                        contentPadding: EdgeInsets.zero,
-                        activeColor: const Color(0xFF00FFFF),
-                        checkColor: const Color(0xFF1A0033),
                       ),
                     );
                   })),
@@ -333,17 +336,17 @@ class _ClientPreviewOverlayState extends ConsumerState<ClientPreviewOverlay> {
 }
 
 class _WarningBanner extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String message;
-
   const _WarningBanner({
     required this.icon,
     required this.color,
     required this.title,
     required this.message,
   });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -385,3 +388,92 @@ class _WarningBanner extends StatelessWidget {
     );
   }
 }
+
+class _ActionToggleCard extends StatelessWidget {
+  const _ActionToggleCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.isActive,
+    required this.activeColor,
+    this.inactiveColor,
+    this.textColor,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool isActive;
+  final Color activeColor;
+  final Color? inactiveColor;
+  final Color? textColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final currentInactiveColor = inactiveColor ?? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
+    final currentTextColor = textColor ?? theme.colorScheme.onSurface;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: isActive ? activeColor.withValues(alpha: 0.2) : currentInactiveColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isActive ? activeColor.withValues(alpha: 0.8) : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isActive ? activeColor : currentInactiveColor.withValues(alpha: 1.0),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                color: isActive ? Colors.white : (textColor?.withValues(alpha: 0.6) ?? Colors.grey),
+                size: 20,
+              ),
+            ),
+            const Gap(16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: isActive ? currentTextColor : currentTextColor.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: currentTextColor.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (isActive)
+              Icon(Icons.check_circle_rounded, color: activeColor)
+            else
+              Icon(Icons.circle_outlined, color: currentTextColor.withValues(alpha: 0.2)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

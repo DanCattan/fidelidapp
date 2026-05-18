@@ -6,6 +6,8 @@
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fidelidapp/core/env/app_environment.dart';
+import 'package:fidelidapp/core/env/env_config.dart';
 import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/core/theme/app_colors.dart';
 import 'package:fidelidapp/domain/entities/loyalty_transaction.dart';
@@ -322,7 +324,13 @@ class _CommerceDashboard extends ConsumerWidget {
                             label: 'Promociones',
                             icon: Icons.campaign_rounded,
                             color: Colors.orange,
-                            onTap: () => context.push(AppRoutes.promotions),
+                            onTap: () {
+                              if (EnvConfig.current.environment == AppEnvironment.prod) {
+                                _showComingSoonBottomSheet(context);
+                              } else {
+                                context.push(AppRoutes.promotions);
+                              }
+                            },
                           ),
                         ),
                         const Gap(12),
@@ -557,6 +565,94 @@ class _CommerceDashboard extends ConsumerWidget {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showComingSoonBottomSheet(BuildContext context) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: theme.scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withAlpha(20),
+              blurRadius: 30,
+              offset: const Offset(0, -10),
+            ),
+          ],
+        ),
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey.withAlpha(80),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const Gap(24),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.orange.withAlpha(20),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.campaign_rounded,
+                color: Colors.orange,
+                size: 40,
+              ),
+            ),
+            const Gap(16),
+            const Text(
+              '¡Herramientas de Marketing en Camino! 🚀',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.5,
+              ),
+            ),
+            const Gap(8),
+            Text(
+              'Estamos construyendo un sistema revolucionario de promociones inteligentes geolocalizadas. Muy pronto podrás enviar alertas y ofertas automáticas directamente a los clientes que se encuentren cerca de tu local comercial.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: theme.colorScheme.outline,
+                fontSize: 12,
+                height: 1.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const Gap(24),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.orange,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: const Text(
+                  '¡ENTENDIDO, ESPERARÉ! 🔥',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                ),
+              ),
+            ),
+            const Gap(12),
           ],
         ),
       ),

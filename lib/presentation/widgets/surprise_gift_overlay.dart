@@ -113,9 +113,9 @@ class _SurpriseGiftOverlayState extends State<SurpriseGiftOverlay>
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.accent.withAlpha(120),
-                    blurRadius: 40,
-                    spreadRadius: 8,
+                    color: AppColors.accent.withAlpha(60),
+                    blurRadius: 20,
+                    spreadRadius: 2,
                   ),
                 ],
               ),
@@ -136,9 +136,9 @@ class _SurpriseGiftOverlayState extends State<SurpriseGiftOverlay>
                         color: AppColors.accent.withAlpha(20),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.accent.withAlpha(50),
-                            blurRadius: 30,
-                            spreadRadius: 10,
+                            color: AppColors.accent.withAlpha(30),
+                            blurRadius: 15,
+                            spreadRadius: 2,
                           ),
                         ],
                       ),

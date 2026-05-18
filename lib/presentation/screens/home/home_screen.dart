@@ -3,8 +3,12 @@
 // Home screen. Routes to the Commerce Dashboard or the Client commerce list
 // based on the authenticated user role.
 // ─────────────────────────────────────────────────────────────────────────────
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fidelidapp/core/di/injection.dart';
 import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/core/services/location_service.dart';
+import 'package:fidelidapp/core/theme/app_colors.dart';
+import 'package:fidelidapp/domain/entities/client.dart';
 import 'package:fidelidapp/presentation/screens/dashboard/dashboard_screen.dart';
 import 'package:fidelidapp/presentation/screens/notifications/notifications_screen.dart';
 import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
@@ -12,14 +16,17 @@ import 'package:fidelidapp/presentation/viewmodels/client/client_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/notification/notification_notifier.dart';
 import 'package:fidelidapp/presentation/widgets/achievements_modal.dart';
+import 'package:fidelidapp/presentation/widgets/conquest_stats_modal.dart';
 import 'package:fidelidapp/presentation/widgets/gamified_commerce_card.dart';
 import 'package:fidelidapp/presentation/widgets/global_level_card.dart';
+import 'package:fidelidapp/presentation/widgets/rank_up_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 part 'home_screen.g.dart';
 
@@ -52,6 +59,27 @@ class HomeScreen extends ConsumerWidget {
     // Get client if available
     final client = clientAsync.value;
 
+    ref.listen<AsyncValue<Client?>>(currentClientProvider, (previous, next) {
+      final newClient = next.value;
+      if (newClient != null && newClient.lastSeenTier != newClient.tier.value) {
+        // Debounce to ensure widget tree is built before showing dialog
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          showRankUpOverlay(context, newClient.tier, () async {
+            // Update Firestore so it doesn't show again
+            try {
+              final firestore = getIt<FirebaseFirestore>();
+              await firestore.collection('clients').doc(newClient.id).update({
+                'last_seen_tier': newClient.tier.value,
+              });
+            } on Exception catch (e) {
+              debugPrint('Error updating lastSeenTier: $e');
+            }
+          });
+        });
+      }
+    });
+
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
       body: CustomScrollView(
@@ -83,9 +111,18 @@ class HomeScreen extends ConsumerWidget {
                 color: Colors.amber.shade600,
                 tooltip: 'Mis Medallas',
                 onPressed: () {
-                  showAchievementsModal(context, client);
+                  if (client != null) showAchievementsModal(context, client);
                 },
               ),
+              if (client != null)
+                IconButton(
+                  icon: const Icon(Icons.explore_rounded),
+                  color: AppColors.accent,
+                  tooltip: 'Ruta del Cazador',
+                  onPressed: () {
+                    showConquestStatsModal(context, client);
+                  },
+                ),
               _buildNotificationIcon(context, ref),
             ],
           ),
@@ -192,7 +229,308 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
       ),
+      floatingActionButton: _buildWhatsAppSupportButton(context, ref),
     );
+  }
+
+  Widget _buildWhatsAppSupportButton(BuildContext context, WidgetRef ref) {
+    return FloatingActionButton.extended(
+      onPressed: () => _showSupportMenu(context),
+      icon: const Icon(Icons.support_agent_rounded),
+      label: const Text('Soporte', style: TextStyle(fontWeight: FontWeight.w900)),
+      backgroundColor: const Color(0xFF25D366),
+      foregroundColor: Colors.white,
+      elevation: 6,
+    );
+  }
+
+  void _showSupportMenu(BuildContext context) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurfaceVariant.withAlpha(50),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  '¿Cómo te podemos ayudar? ⚡',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'El equipo de soporte de FidelidApp está listo para ayudarte.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.outline,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF25D366).withAlpha(30),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.chat_rounded, color: Color(0xFF25D366)),
+                  ),
+                  title: const Text(
+                    'Chatear por WhatsApp',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: const Text('Consultas generales y ayuda con la app'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openWhatsApp(
+                      phone: '56953901853',
+                      message: '¡Hola! Necesito ayuda con la aplicación FidelidApp.',
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withAlpha(30),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.report_problem_rounded, color: theme.colorScheme.primary),
+                  ),
+                  title: const Text(
+                    'Reportar puntos perdidos',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: const Text('¿No se sumaron tus estampas? Solicítalas aquí.'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showReportPointsForm(context);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showReportPointsForm(BuildContext context) {
+    final theme = Theme.of(context);
+    final commerceController = TextEditingController();
+    final stampsController = TextEditingController();
+    final detailsController = TextEditingController();
+    DateTime selectedDate = DateTime.now();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 24,
+                right: 24,
+                top: 24,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.onSurfaceVariant.withAlpha(50),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Reportar Puntos Perdidos 📝',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Completa los datos para generar tu reporte de soporte directo a WhatsApp.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.outline,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    TextField(
+                      controller: commerceController,
+                      decoration: InputDecoration(
+                        labelText: 'Nombre del Local / Comercio',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        prefixIcon: const Icon(Icons.storefront_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    TextField(
+                      controller: stampsController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Estampas/Puntos Perdidos (Estimados)',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        prefixIcon: const Icon(Icons.star_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    InkWell(
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: selectedDate,
+                          firstDate: DateTime.now().subtract(const Duration(days: 30)),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null) {
+                          setState(() {
+                            selectedDate = picked;
+                          });
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: theme.colorScheme.outline.withAlpha(100)),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.calendar_month_rounded, color: Colors.grey),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Fecha de Compra: ${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            Text(
+                              'Seleccionar',
+                              style: TextStyle(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    TextField(
+                      controller: detailsController,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        labelText: 'Detalles de la compra',
+                        hintText: 'Ej: Compré 2 cafés y el escáner del local falló.',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        alignLabelWithHint: true,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 56,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          if (commerceController.text.trim().isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Por favor, ingresa el nombre del local.')),
+                            );
+                            return;
+                          }
+                          
+                          Navigator.pop(ctx);
+                          final msg = '¡Hola Soporte de FidelidApp!\n\n'
+                              'Quiero reportar estampas/puntos perdidos en mi cuenta.\n\n'
+                              '🏪 Local: ${commerceController.text.trim()}\n'
+                              '📅 Fecha: ${selectedDate.day}/${selectedDate.month}/${selectedDate.year}\n'
+                              '☕ Estampas estimadas: ${stampsController.text.trim().isEmpty ? "No especificado" : stampsController.text.trim()}\n'
+                              '📝 Detalles: ${detailsController.text.trim().isEmpty ? "Sin detalles adicionales" : detailsController.text.trim()}';
+                          
+                          _openWhatsApp(phone: '56953901853', message: msg);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF25D366),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          elevation: 2,
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.send_rounded),
+                            SizedBox(width: 8),
+                            Text(
+                              'Enviar Reporte por WhatsApp',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _openWhatsApp({required String phone, required String message}) async {
+    final encodedMsg = Uri.encodeComponent(message);
+    final url = 'https://wa.me/$phone?text=$encodedMsg';
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      // Fallback
+    }
   }
 
   Widget _buildLocationBar(

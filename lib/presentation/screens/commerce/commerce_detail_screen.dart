@@ -1,7 +1,6 @@
 // lib/presentation/screens/commerce/commerce_detail_screen.dart
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fidelidapp/core/di/injection.dart';
-import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/domain/entities/commerce.dart';
 import 'package:fidelidapp/domain/entities/commerce_tier.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
@@ -238,141 +237,178 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
 
         if (pendingGifts.isEmpty) return const SizedBox.shrink();
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Regalos Sorpresa',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.pink.withAlpha(20),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${pendingGifts.length} POR RECLAMAR',
-                    style: const TextStyle(
-                      color: Colors.pink,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+        return GestureDetector(
+          onTap: () => _showGiftsBottomSheet(context, pendingGifts, commerce),
+          child: Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0A0A0A), // Deep black
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF00FFFF).withValues(alpha: 0.3), width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF4B0082).withValues(alpha: 0.4), // Arise purple glow
+                  blurRadius: 12,
+                  spreadRadius: 2,
                 ),
               ],
             ),
-            const Gap(16),
-            SizedBox(
-              height: 140,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: pendingGifts.length,
-                itemBuilder: (context, index) {
-                  final gift = pendingGifts[index];
-                  return Container(
-                    width: 280,
-                    margin: const EdgeInsets.only(right: 16),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Colors.pink.shade400, Colors.deepOrangeAccent],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A0033),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFF00FFFF).withValues(alpha: 0.5)),
+                  ),
+                  child: const Icon(
+                    Icons.card_giftcard_rounded,
+                    color: Color(0xFF00FFFF), // Neon cyan
+                    size: 20,
+                  ),
+                ),
+                const Gap(16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'RECOMPENSAS OCULTAS',
+                        style: TextStyle(
+                          color: Color(0xFF00FFFF),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.5,
+                        ),
                       ),
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.pink.withAlpha(30),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
+                      const Gap(2),
+                      Text(
+                        'Tienes ${pendingGifts.length} regalo${pendingGifts.length > 1 ? 's' : ''} listo${pendingGifts.length > 1 ? 's' : ''}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
                         ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withAlpha(40),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.card_giftcard_rounded,
-                            color: Colors.white,
-                            size: 28,
-                          ),
-                        ),
-                        const Gap(16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                gift.giftName,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 16,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const Gap(4),
-                              Text(
-                                SurpriseTriggerX.fromString(gift.triggerType ?? '').label,
-                                style: TextStyle(
-                                  color: Colors.white.withAlpha(200),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const Gap(8),
-                              ElevatedButton(
-                                onPressed: () {
-                                  // Navigate to the gifts wallet to redeem
-                                  GoRouter.of(context)
-                                      .push(AppRoutes.clientGifts);
-                                },
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: Colors.pink,
-                                  elevation: 0,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  minimumSize: const Size(0, 32),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'VER CÓDIGO',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  color: Color(0xFF00FFFF),
+                  size: 16,
+                ),
+              ],
             ),
-          ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showGiftsBottomSheet(BuildContext context, List<ReceivedGift> gifts, Commerce commerce) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return Container(
+          padding: const EdgeInsets.only(top: 24, left: 24, right: 24, bottom: 40),
+          decoration: const BoxDecoration(
+            color: Color(0xFF121212),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade800,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const Gap(24),
+              const Text(
+                'Tus Recompensas Ocultas',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const Gap(8),
+              Text(
+                'Muestra tu QR en caja para activar estos beneficios.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 14,
+                ),
+              ),
+              const Gap(24),
+              ...gifts.map((gift) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E1E1E),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFF4B0082).withValues(alpha: 0.5)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.star_rounded, color: Color(0xFF00FFFF), size: 28),
+                      const Gap(16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              gift.giftName,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const Gap(4),
+                            Text(
+                              'Válido en este local',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.5),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(context); // Close sheet
+                          context.push('/action?commerceId=${commerce.id}'); // Open unified QR
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4B0082), // Purple
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text('ACTIVAR', style: TextStyle(fontWeight: FontWeight.w900)),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
         );
       },
     );
@@ -671,7 +707,7 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
       } else {
         throw 'No se pudo abrir el enlace';
       }
-    } catch (e) {
+    } on Exception catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1280,14 +1316,20 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                             '${tx.timestamp.day}/${tx.timestamp.month}/${tx.timestamp.year}',
                             style: const TextStyle(fontSize: 11),
                           ),
-                          trailing: Text(
-                            '${isEarn ? '+' : ''}${tx.points} EXP',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              color: isEarn ? Colors.green : Colors.red,
-                              fontSize: 12,
-                            ),
-                          ),
+                          trailing: isEarn
+                              ? Text(
+                                  '+${tx.points} EXP',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.green,
+                                    fontSize: 12,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.emoji_events_rounded,
+                                  color: Colors.amber,
+                                  size: 20,
+                                ),
                           dense: true,
                         );
                       }),
@@ -1316,9 +1358,9 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
                   padding: EdgeInsets.all(32.0),
                   child: Center(child: CircularProgressIndicator()),
                 ),
-                error: (err, _) => Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Text('Error al cargar historial: $err'),
+                error: (_, __) => const Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: Text('Error al cargar historial'),
                 ),
               ),
             ),
@@ -1333,7 +1375,7 @@ class _CommerceDetailScreenState extends ConsumerState<CommerceDetailScreen> {
       try {
         final hex = commerce.brandColor!.replaceFirst('#', '');
         return Color(int.parse('FF$hex', radix: 16));
-      } catch (e) {
+      } on Exception catch (_, __) {
         return theme.colorScheme.primary;
       }
     }

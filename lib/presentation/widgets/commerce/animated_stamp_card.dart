@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/core/utils/ui_helpers.dart';
@@ -10,6 +11,7 @@ import 'package:fidelidapp/presentation/viewmodels/auth/auth_notifier.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 /// A premium, animated version of the Stamp Card showing active program progress.
 /// Features a Liquid Wave progress effect and minimalist aesthetic.
@@ -34,6 +36,9 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
   late AnimationController _controller;
   late Animation<double> _shineAnimation;
   late Animation<double> _waveAnimation;
+  StreamSubscription<AccelerometerEvent>? _accelSubscription;
+  double _tiltX = 0.0;
+  double _tiltY = 0.0;
 
   @override
   void initState() {
@@ -55,10 +60,25 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
     _waveAnimation = Tween<double>(begin: 0.0, end: 2 * math.pi).animate(
       CurvedAnimation(parent: _controller, curve: Curves.linear),
     );
+
+    if (widget.program?.customization?.holographicEnabled == true) {
+      _startSensors();
+    }
+  }
+
+  void _startSensors() {
+    _accelSubscription = accelerometerEventStream().listen((event) {
+      if (!mounted) return;
+      setState(() {
+        _tiltX = lerpDouble(_tiltX, event.x, 0.2) ?? 0.0;
+        _tiltY = lerpDouble(_tiltY, event.y, 0.2) ?? 0.0;
+      });
+    });
   }
 
   @override
   void dispose() {
+    _accelSubscription?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -88,22 +108,65 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
         final cardRadius = BorderRadius.circular(widget.isCompact ? 16 : 22);
 
         return Container(
-          clipBehavior: Clip.hardEdge,
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: cardRadius,
-            border: Border.all(color: theme.colorScheme.outlineVariant.withAlpha(50)),
+            border: Border.all(
+              color: isFull 
+                  ? brandColor.withAlpha((150 + 100 * math.sin(_waveAnimation.value)).toInt().clamp(0, 255))
+                  : theme.colorScheme.outlineVariant.withAlpha(50),
+              width: isFull ? 2.5 : 1.0,
+            ),
             boxShadow: [
               // Reduced shadow for a cleaner look
               BoxShadow(
                 color: Colors.black.withAlpha(8),
-                blurRadius: widget.isCompact ? 10 : 20,
+                blurRadius: widget.isCompact ? 6 : 10,
+                spreadRadius: 1,
                 offset: Offset(0, widget.isCompact ? 4 : 8),
               ),
             ],
           ),
           child: Stack(
+            clipBehavior: Clip.none,
             children: [
+              // ── Solar Aura Background ──
+              if (isFull)
+                Positioned.fill(
+                  child: OverflowBox(
+                    maxWidth: 600,
+                    maxHeight: 600,
+                    child: AnimatedBuilder(
+                      animation: _controller,
+                      builder: (context, _) => CustomPaint(
+                        painter: _SolarAuraPainter(
+                          color: brandColor,
+                          progress: _waveAnimation.value / (2 * math.pi),
+                          auraStyle: program?.customization?.auraStyle ?? 'solar',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              
+              ClipRRect(
+                borderRadius: cardRadius,
+                child: Stack(
+                children: [
+              // Layer 1: Solid Color or Gradient (from Customization)
+              if (program?.customization?.backgroundType == 'gradient')
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [brandColor.withAlpha(20), brandColor.withAlpha(80)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                    ),
+                  ),
+                ),
+
               // Liquid Progress Wave Background
               Positioned.fill(
                 child: CustomPaint(
@@ -130,6 +193,14 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
                   ),
                 ),
               ),
+
+              // Layer 3: Holographic Effect (PRO)
+              if (program?.customization?.holographicEnabled == true)
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _HolographicPainter(tiltX: _tiltX, tiltY: _tiltY),
+                  ),
+                ),
 
               // Main Content
               Padding(
@@ -201,11 +272,31 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
                                 ),
                               ),
                               child: Center(
-                                child: Icon(
-                                  iconData,
-                                  color: isStamped ? Colors.white : brandColor.withAlpha(30),
-                                  size: itemSize * (widget.isCompact ? 0.35 : 0.45),
-                                ),
+                                child: program?.customization?.customStampUrl != null && program!.customization!.customStampUrl!.isNotEmpty
+                                  ? Opacity(
+                                      opacity: isStamped ? 1.0 : 0.3,
+                                      child: ColorFiltered(
+                                        colorFilter: isStamped 
+                                          ? const ColorFilter.mode(Colors.transparent, BlendMode.multiply)
+                                          : ColorFilter.mode(brandColor.withAlpha(80), BlendMode.srcATop),
+                                        child: Image.network(
+                                          program.customization!.customStampUrl!,
+                                          width: itemSize * (widget.isCompact ? 0.45 : 0.6),
+                                          height: itemSize * (widget.isCompact ? 0.45 : 0.6),
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (ctx, err, st) => Icon(
+                                            iconData,
+                                            color: isStamped ? Colors.white : brandColor.withAlpha(30),
+                                            size: itemSize * (widget.isCompact ? 0.35 : 0.45),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  : Icon(
+                                      iconData,
+                                      color: isStamped ? Colors.white : brandColor.withAlpha(30),
+                                      size: itemSize * (widget.isCompact ? 0.35 : 0.45),
+                                    ),
                               ),
                             );
                           }),
@@ -223,6 +314,13 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
                           color: isFull ? brandColor : Colors.black.withAlpha(8),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withAlpha(10),
+                              blurRadius: 8,
+                              spreadRadius: 1,
+                            ),
+                          ],
                         ),
                         child: Material(
                           color: Colors.transparent,
@@ -373,6 +471,9 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
                   ),
                 ),
               ),
+                  ],
+                ),
+              ),
             ],
           ),
         );
@@ -430,38 +531,105 @@ class _AnimatedStampCardState extends ConsumerState<AnimatedStampCard>
   }) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Row(
-          children: [
-            Icon(
-              isDonation ? Icons.favorite_rounded : Icons.stars_rounded,
-              color: isDonation ? Colors.redAccent : Colors.amber.shade700,
+      barrierColor: Colors.black.withAlpha(150),
+      builder: (ctx) => BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: isDonation 
+                  ? [theme.colorScheme.surface, theme.colorScheme.surface.withRed(255).withGreen(200).withAlpha(100)]
+                  : [theme.colorScheme.surface, theme.colorScheme.surface.withAlpha(200)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(
+                color: isDonation ? Colors.redAccent.withAlpha(100) : Colors.amber.withAlpha(100),
+                width: 2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: (isDonation ? Colors.redAccent : Colors.amber).withAlpha(20),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                )
+              ],
             ),
-            const SizedBox(width: 8),
-            const Expanded(child: Text('¡Premio Listo!')),
-          ],
-        ),
-        content: Text(
-          isDonation
-              ? 'Muestra tu código QR de Identidad en la caja para registrar tu donación de:\n\n"${reward.name}"'
-              : 'Muestra tu código QR de Identidad al cajero para reclamar tu premio:\n\n"${reward.name}"',
-          style: theme.textTheme.bodyLarge,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('CERRAR'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: (isDonation ? Colors.redAccent : Colors.amber).withAlpha(40),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    isDonation ? Icons.favorite_rounded : Icons.workspace_premium_rounded,
+                    size: 48,
+                    color: isDonation ? Colors.redAccent : Colors.amber,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  isDonation ? '¡Donación Lista!' : '¡Premio Desbloqueado!',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  reward.name,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: isDonation ? Colors.redAccent : Colors.amber,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  isDonation
+                    ? 'Muestra tu código QR de Identidad en la caja para registrar tu noble gesto.'
+                    : 'Muestra tu código QR de Identidad al cajero para reclamar tu premio.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.outline,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 32),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      context.go('${AppRoutes.qr}?commerceId=${widget.commerce.id}');
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: isDonation ? Colors.redAccent : Colors.amber.shade600,
+                      foregroundColor: isDonation ? Colors.white : Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                    ),
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    label: const Text('MOSTRAR MI QR', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.1)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text('Quizás más tarde', style: TextStyle(color: theme.colorScheme.outline)),
+                ),
+              ],
+            ),
           ),
-          FilledButton.icon(
-            onPressed: () {
-              Navigator.pop(ctx);
-              context.go(AppRoutes.qr);
-            },
-            icon: const Icon(Icons.qr_code_scanner_rounded),
-            label: const Text('VER MI QR'),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -510,6 +678,64 @@ class _LiquidWavePainter extends CustomPainter {
   bool shouldRepaint(covariant _LiquidWavePainter oldDelegate) {
     return oldDelegate.progress != progress || oldDelegate.wavePhase != wavePhase;
   }
+}
+
+class _SolarAuraPainter extends CustomPainter {
+  _SolarAuraPainter({required this.color, required this.progress, required this.auraStyle});
+  final Color color;
+  final double progress;
+  final String auraStyle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final baseRadius = math.min(size.width, size.height) * 0.2;
+    
+    // Core glow
+    final paint = Paint()
+      ..color = auraStyle == 'ethereal' ? Colors.black.withAlpha(50) : color.withAlpha(30)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20);
+    canvas.drawCircle(center, baseRadius * 1.5, paint);
+
+    // Beams (Organic Rays)
+    final rayCount = auraStyle == 'neon' ? 12 : 18;
+    for (int i = 0; i < rayCount; i++) {
+      final random = math.Random(i + 42);
+      final angle = (i * 2 * math.pi / rayCount) + (progress * 2 * math.pi * (auraStyle == 'neon' ? 0.2 : 0.05));
+      
+      // Organic variation
+      final lengthVar = auraStyle == 'neon' ? 0.0 : 0.4 * math.sin(progress * 2 * math.pi + i * 2.0);
+      final rayLength = baseRadius * ((auraStyle == 'neon' ? 1.5 : 2.0) + random.nextDouble() * 1.5 + lengthVar);
+      final rayWidth = auraStyle == 'neon' 
+          ? (2.0 + random.nextDouble() * 4.0)
+          : (4.0 + random.nextDouble() * 10.0) * (0.8 + 0.2 * math.sin(progress * math.pi));
+
+      Color rayColor = color;
+      if (auraStyle == 'neon') {
+         rayColor = i % 2 == 0 ? Colors.cyanAccent : Colors.pinkAccent;
+      } else if (auraStyle == 'ethereal') {
+         rayColor = Colors.deepPurple.withAlpha(150);
+      }
+
+      final rayPaint = Paint()
+        ..shader = RadialGradient(
+          colors: [rayColor.withAlpha(auraStyle == 'neon' ? 150 : 80), rayColor.withAlpha(0)],
+          stops: const [0.4, 1.0], // Adjusted for better falloff without MaskFilter
+        ).createShader(Rect.fromCircle(center: center, radius: rayLength))
+        ..strokeWidth = rayWidth
+        ..strokeCap = auraStyle == 'neon' ? StrokeCap.square : StrokeCap.round;
+
+      final endOffset = Offset(
+        center.dx + rayLength * math.cos(angle),
+        center.dy + rayLength * math.sin(angle),
+      );
+
+      canvas.drawLine(center, endOffset, rayPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SolarAuraPainter oldDelegate) => true;
 }
 
 class _CooldownBadge extends StatefulWidget {
@@ -627,5 +853,40 @@ class _CooldownBadgeState extends State<_CooldownBadge> {
       ),
     );
   }
+}
+
+class _HolographicPainter extends CustomPainter {
+  _HolographicPainter({required this.tiltX, required this.tiltY});
+  final double tiltX;
+  final double tiltY;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    // Limit tilt effect to a reasonable bound
+    final clampedX = tiltX.clamp(-9.8, 9.8) / 9.8;
+    final clampedY = tiltY.clamp(-9.8, 9.8) / 9.8;
+
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment(clampedX, clampedY),
+        end: Alignment(-clampedX, -clampedY),
+        colors: [
+          Colors.white.withAlpha(0),
+          Colors.white.withAlpha(40),
+          const Color(0xFF00FFFF).withAlpha(30),
+          const Color(0xFFFF00FF).withAlpha(30),
+          Colors.white.withAlpha(0),
+        ],
+        stops: const [0.0, 0.4, 0.5, 0.6, 1.0],
+      ).createShader(rect)
+      ..blendMode = BlendMode.screen;
+
+    canvas.drawRect(rect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HolographicPainter oldDelegate) =>
+      tiltX != oldDelegate.tiltX || tiltY != oldDelegate.tiltY;
 }
 

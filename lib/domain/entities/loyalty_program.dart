@@ -1,4 +1,5 @@
 // lib/domain/entities/loyalty_program.dart
+import 'package:fidelidapp/domain/entities/card_customization.dart';
 import 'package:fidelidapp/domain/entities/reward.dart';
 
 /// A loyalty program created by a [Commerce] for their customers.
@@ -17,6 +18,7 @@ class LoyaltyProgram {
     this.stampAmount = 10,
     this.stampIcon,
     this.brandColor,
+    this.customization,
   });
 
   /// Firestore document ID.
@@ -55,6 +57,9 @@ class LoyaltyProgram {
   /// Hex string representation for the brand color.
   final String? brandColor;
 
+  /// Advanced visual configuration for the loyalty card.
+  final CardCustomization? customization;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -79,6 +84,7 @@ class LoyaltyProgram {
     int? stampAmount,
     String? stampIcon,
     String? brandColor,
+    CardCustomization? customization,
   }) {
     return LoyaltyProgram(
       id: id ?? this.id,
@@ -93,6 +99,7 @@ class LoyaltyProgram {
       stampAmount: stampAmount ?? this.stampAmount,
       stampIcon: stampIcon ?? this.stampIcon,
       brandColor: brandColor ?? this.brandColor,
+      customization: customization ?? this.customization,
     );
   }
 }

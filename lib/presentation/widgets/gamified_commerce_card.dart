@@ -71,6 +71,15 @@ class _GamifiedCommerceCardState extends ConsumerState<GamifiedCommerceCard>
     final progress = widget.commerce.userProgress;
     final tier = progress?.currentTier ?? CommerceTier.bronze;
     final stamps = progress?.currentStamps ?? 0;
+    
+    // Streak active / danger checking logic
+    final lastTx = progress?.lastTransactionDate;
+    final daysSinceLast = lastTx != null 
+        ? DateTime.now().difference(lastTx).inDays 
+        : 0;
+    final isStreakActive = progress != null && progress.currentStreak > 0 && daysSinceLast <= 7;
+    final isStreakInDanger = isStreakActive && daysSinceLast >= 6;
+
     final programsAsync = ref.watch(activeProgramsProvider);
     final programs = programsAsync.asData?.value ?? [];
 
@@ -187,6 +196,57 @@ class _GamifiedCommerceCardState extends ConsumerState<GamifiedCommerceCard>
                       ),
                     ),
                   ),
+                  // Streak 🔥 Badge (top right next to tier badge, or top right corner if donations badge is present)
+                  if (isStreakActive)
+                    Positioned(
+                      top: 12,
+                      left: 105, // Right next to the tier badge
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: isStreakInDanger
+                                ? [Colors.red, Colors.deepOrange]
+                                : [Colors.orange, Colors.redAccent],
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                          boxShadow: [
+                            BoxShadow(
+                              color: (isStreakInDanger ? Colors.red : Colors.redAccent).withAlpha(80),
+                              blurRadius: 8,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isStreakInDanger
+                                  ? Icons.warning_amber_rounded
+                                  : Icons.local_fire_department_rounded,
+                              color: Colors.white,
+                              size: 14,
+                            ),
+                            const Gap(4),
+                            Text(
+                              isStreakInDanger
+                                  ? '¡RACHA EN RIESGO! ⚠️'
+                                  : 'RACHA x${progress.currentStreak}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 10,
+                                color: Colors.white,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   // Premium Donations badge (top right)
                   if (widget.commerce.acceptsDonations)
                     Positioned(

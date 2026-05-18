@@ -150,12 +150,30 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> w
           },
         ),
       );
-    } on Exception catch (e) {
+    } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
+      String msg = e.message ?? 'Error de servidor';
+      if (e.code == 'unavailable' || e.code == 'internal') {
+        msg = 'Caja Offline: Requiere conexión a internet para validar códigos seguros.';
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error al procesar: ${e.toString()}'),
-          backgroundColor: Colors.red,
+          content: Text(msg),
+          backgroundColor: Colors.red.shade800,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } on Exception catch (e) {
+      if (!mounted) return;
+      String msg = e.toString();
+      if (msg.toLowerCase().contains('socket') || msg.toLowerCase().contains('network') || msg.toLowerCase().contains('host lookup')) {
+        msg = 'Caja Offline: Requiere conexión a internet para procesar escaneos.';
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: Colors.red.shade800,
+          behavior: SnackBarBehavior.floating,
         ),
       );
     } finally {
@@ -418,13 +436,15 @@ class _CommerceScannerScreenState extends ConsumerState<CommerceScannerScreen> w
               ),
               onPressed: () async {
                 await _controller.stop();
-                if (mounted) {
-                  // If we are in the Shell (StatefulNavigationShell), we should go to branch 0
-                  // instead of popping, because this screen is a branch in a ShellRoute.
-                  try {
-                    context.go('/main');
-                  } catch (_) {
-                    // Fallback if not in a shell
+                if (!context.mounted) return;
+                
+                // If we are in the Shell (StatefulNavigationShell), we should go to branch 0
+                // instead of popping, because this screen is a branch in a ShellRoute.
+                try {
+                  context.go('/main');
+                } on Exception catch (e) {
+                  // Fallback if not in a shell
+                  if (context.mounted) {
                     Navigator.of(context).maybePop();
                   }
                 }

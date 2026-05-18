@@ -6,6 +6,7 @@
 import 'package:fidelidapp/core/di/injection.dart';
 import 'package:fidelidapp/core/logging/app_logger.dart';
 import 'package:fidelidapp/core/theme/app_colors.dart';
+import 'package:fidelidapp/domain/entities/card_customization.dart';
 import 'package:fidelidapp/domain/entities/commerce_progress.dart';
 import 'package:fidelidapp/domain/entities/gamification_settings.dart';
 import 'package:fidelidapp/domain/entities/loyalty_program.dart';
@@ -45,6 +46,9 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
   final _stampAmountCtrl = TextEditingController(text: '10');
   Color _selectedColor = Colors.blue;
   String _selectedIcon = 'star';
+  bool _holographicEnabled = false;
+  String _auraStyle = 'solar';
+  final _customStampUrlCtrl = TextEditingController();
 
   bool _isLoading = false;
   bool _isInitialized = false;
@@ -93,6 +97,12 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
       } on Exception catch (_) {}
     }
 
+    if (p.customization != null) {
+      _holographicEnabled = p.customization!.holographicEnabled;
+      _auraStyle = p.customization!.auraStyle;
+      _customStampUrlCtrl.text = p.customization!.customStampUrl ?? '';
+    }
+
     for (final r in p.rewards) {
       final rw = _RewardFormData();
       rw.nameCtrl.text = r.name;
@@ -117,6 +127,7 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
   void dispose() {
     _ptsCtrl.dispose();
     _stampAmountCtrl.dispose();
+    _customStampUrlCtrl.dispose();
     for (var r in _rewards) {
       r.dispose();
     }
@@ -185,6 +196,13 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
               ),
             )
             .toList(),
+        customization: CardCustomization(
+          holographicEnabled: commerce.hasPremiumAccess ? _holographicEnabled : false,
+          auraStyle: commerce.hasPremiumAccess ? _auraStyle : 'solar',
+          customStampUrl: commerce.hasPremiumAccess && _customStampUrlCtrl.text.trim().isNotEmpty 
+              ? _customStampUrlCtrl.text.trim() 
+              : null,
+        ),
       );
 
       final result = isNew
@@ -302,6 +320,13 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
                               '#${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}',
                           stampIcon: _selectedIcon,
                           stampAmount: int.tryParse(_stampAmountCtrl.text) ?? 10,
+                          customization: CardCustomization(
+                            holographicEnabled: activeCommerce.hasPremiumAccess ? _holographicEnabled : false,
+                            auraStyle: activeCommerce.hasPremiumAccess ? _auraStyle : 'solar',
+                            customStampUrl: activeCommerce.hasPremiumAccess && _customStampUrlCtrl.text.trim().isNotEmpty
+                                ? _customStampUrlCtrl.text.trim()
+                                : null,
+                          ),
                           rewards: _rewards.isNotEmpty
                               ? [
                                   Reward(
@@ -471,6 +496,80 @@ class _LoyaltyConfigScreenState extends ConsumerState<LoyaltyConfigScreen> {
                           ),
                         );
                       }).toList(),
+                    ),
+                    const Gap(32),
+
+                    // ── PREMIUM CUSTOMIZATION ───────────────────────────────
+                    Text('Experiencia Premium (PRO)', style: textTheme.titleMedium?.copyWith(color: Colors.amber)),
+                    const Gap(16),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: activeCommerce?.hasPremiumAccess == true 
+                            ? colorScheme.surfaceContainerHighest.withAlpha(100)
+                            : Colors.grey.withAlpha(30),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: activeCommerce?.hasPremiumAccess == true 
+                              ? Colors.amber.withAlpha(100)
+                              : Colors.transparent,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (activeCommerce?.hasPremiumAccess != true) ...[
+                            const Row(
+                              children: [
+                                Icon(Icons.lock_rounded, color: Colors.amber, size: 20),
+                                Gap(8),
+                                Text('Requiere Plan Profesional', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.amber)),
+                              ],
+                            ),
+                            const Gap(16),
+                          ],
+                          
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Efecto Holográfico', style: TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: const Text('La tarjeta reacciona al movimiento del dispositivo.'),
+                            value: _holographicEnabled,
+                            onChanged: activeCommerce?.hasPremiumAccess == true 
+                                ? (v) => setState(() => _holographicEnabled = v)
+                                : null,
+                            activeColor: Colors.amber,
+                          ),
+                          const Gap(16),
+                          
+                          Text('Estilo de Resplandor (Aura)', style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
+                          const Gap(8),
+                          SegmentedButton<String>(
+                            segments: const [
+                              ButtonSegment(value: 'solar', label: Text('Solar')),
+                              ButtonSegment(value: 'neon', label: Text('Neón')),
+                              ButtonSegment(value: 'ethereal', label: Text('Etéreo')),
+                            ],
+                            selected: {_auraStyle},
+                            onSelectionChanged: activeCommerce?.hasPremiumAccess == true 
+                                ? (set) => setState(() => _auraStyle = set.first)
+                                : null,
+                          ),
+                          const Gap(24),
+                          
+                          Text('Logo como Sello Personalizado', style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
+                          const Gap(8),
+                          TextFormField(
+                            controller: _customStampUrlCtrl,
+                            enabled: activeCommerce?.hasPremiumAccess == true,
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              hintText: 'https://tu-imagen.png',
+                              prefixIcon: Icon(Icons.link),
+                              isDense: true,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const Gap(32),
 

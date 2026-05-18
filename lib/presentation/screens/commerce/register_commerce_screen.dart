@@ -576,7 +576,7 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
                           ),
                           const Gap(12),
                           DropdownButtonFormField<int>(
-                            value: _kCooldownOptions.values.contains(_cooldownMinutes) ? _cooldownMinutes : 60,
+                            initialValue: _kCooldownOptions.values.contains(_cooldownMinutes) ? _cooldownMinutes : 60,
                             decoration: InputDecoration(
                               prefixIcon: const Icon(Icons.timer_rounded),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
@@ -598,7 +598,7 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
                           ),
                           const Gap(12),
                           DropdownButtonFormField<int>(
-                            value: _kDaysOptions.contains(_streakTimeoutDays) ? _streakTimeoutDays : 3,
+                            initialValue: _kDaysOptions.contains(_streakTimeoutDays) ? _streakTimeoutDays : 3,
                             decoration: InputDecoration(
                               prefixIcon: const Icon(Icons.local_fire_department_rounded, color: Colors.orange),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
@@ -620,7 +620,7 @@ class _RegisterCommerceScreenState extends ConsumerState<RegisterCommerceScreen>
                           ),
                           const Gap(12),
                           DropdownButtonFormField<int>(
-                            value: _kDaysOptions.contains(_tierTimeoutDays) ? _tierTimeoutDays : 30,
+                            initialValue: _kDaysOptions.contains(_tierTimeoutDays) ? _tierTimeoutDays : 30,
                             decoration: InputDecoration(
                               prefixIcon: const Icon(Icons.ac_unit_rounded, color: Colors.lightBlue),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),

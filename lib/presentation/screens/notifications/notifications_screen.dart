@@ -1,10 +1,14 @@
 // lib/presentation/screens/notifications/notifications_screen.dart
+import 'package:fidelidapp/core/router/app_router.dart';
 import 'package:fidelidapp/domain/entities/client_notification.dart';
+import 'package:fidelidapp/domain/entities/commerce.dart';
+import 'package:fidelidapp/presentation/viewmodels/gamification/gamification_notifier.dart';
 import 'package:fidelidapp/presentation/viewmodels/notification/notification_notifier.dart';
 import 'package:fidelidapp/presentation/widgets/app_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 class NotificationsScreen extends ConsumerWidget {
@@ -124,6 +128,24 @@ class _NotificationTile extends ConsumerWidget {
             ref
                 .read(clientNotificationsProvider.notifier)
                 .markAsRead(notification.id);
+          }
+
+          if (notification.relatedId != null) {
+            final commercesAsync = ref.read(gamifiedLobbyCommercesProvider);
+            final commerces = commercesAsync.asData?.value ?? [];
+            
+            // Safe search
+            Commerce? matched;
+            for (final c in commerces) {
+              if (c.id == notification.relatedId) {
+                matched = c;
+                break;
+              }
+            }
+            
+            if (matched != null && context.mounted) {
+              context.push(AppRoutes.commerceDetail, extra: matched);
+            }
           }
         },
         borderRadius: BorderRadius.circular(20),

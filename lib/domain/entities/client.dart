@@ -21,6 +21,8 @@ class Client {
     this.birthDate,
     this.photoUrl,
     this.unlockedAchievements = const [],
+    this.visitedCategories = const [],
+    this.lastSeenTier,
   });
 
   /// Firestore document ID (same as [userId] for simplicity).
@@ -55,6 +57,12 @@ class Client {
 
   /// List of IDs for unlocked achievements.
   final List<String> unlockedAchievements;
+
+  /// List of unique categories the user has visited for the Hybrid EXP Model.
+  final List<String> visitedCategories;
+
+  /// The last tier the user has seen the animation for.
+  final String? lastSeenTier;
 
   /// Indicates if the user has completed the basic personal data portion of their profile.
   bool get isProfileComplete =>

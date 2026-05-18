@@ -30,6 +30,8 @@ class ClientDto {
     birthDate: c.birthDate?.toIso8601String(),
     photoUrl: c.photoUrl,
     unlockedAchievements: c.unlockedAchievements,
+    visitedCategories: c.visitedCategories,
+    lastSeenTier: c.lastSeenTier,
   );
   
   /// Creates a [ClientDto].
@@ -47,6 +49,8 @@ class ClientDto {
     this.birthDate,
     this.photoUrl,
     this.unlockedAchievements = const [],
+    this.visitedCategories = const [],
+    this.lastSeenTier,
   });
 
   final String? id;
@@ -85,6 +89,12 @@ class ClientDto {
   @JsonKey(name: 'unlocked_achievements', defaultValue: [])
   final List<String> unlockedAchievements;
 
+  @JsonKey(name: 'visited_categories', defaultValue: [])
+  final List<String> visitedCategories;
+
+  @JsonKey(name: 'last_seen_tier')
+  final String? lastSeenTier;
+
   Map<String, dynamic> toJson() => _$ClientDtoToJson(this);
 
   /// Maps to [Client] domain entity.
@@ -104,6 +114,8 @@ class ClientDto {
       birthDate: birthDate != null ? DateTime.tryParse(birthDate!)?.toUtc() : null,
       photoUrl: photoUrl,
       unlockedAchievements: unlockedAchievements,
+      visitedCategories: visitedCategories,
+      lastSeenTier: lastSeenTier,
     );
   }
 }

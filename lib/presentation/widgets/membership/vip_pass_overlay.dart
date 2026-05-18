@@ -44,7 +44,7 @@ class _VipPassOverlayState extends State<VipPassOverlay> {
     _securityToken = _generateDailyToken();
 
     // Holographic Tilt Subscription
-    _subscription = accelerometerEvents.listen((AccelerometerEvent event) {
+    _subscription = accelerometerEventStream().listen((AccelerometerEvent event) {
       if (mounted) {
         setState(() {
           // Smoothly map accelerometer values to tilt offsets

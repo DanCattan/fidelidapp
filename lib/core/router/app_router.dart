@@ -283,7 +283,8 @@ GoRouter appRouter(Ref ref) {
                 path: '/action',
                 builder: (context, state) {
                    final isCommerce = ref.watch(authProvider).value?.isCommerce == true;
-                   return isCommerce ? const CommerceScannerScreen() : const ClientQrScreen();
+                   final commerceId = state.uri.queryParameters['commerceId'];
+                   return isCommerce ? const CommerceScannerScreen() : ClientQrScreen(commerceId: commerceId);
                 },
               ),
             ],

@@ -179,9 +179,11 @@ class MainShellScreen extends ConsumerWidget {
       bottomNavigationBar: NavigationBar(
         selectedIndex: mapBranchToIndex(navigationShell.currentIndex),
         onDestinationSelected: (index) {
+          final branch = mapIndexToBranch(index);
           navigationShell.goBranch(
-            mapIndexToBranch(index),
-            initialLocation: index == navigationShell.currentIndex,
+            branch,
+            // Force reset for the QR/Scan branch (1) or if tapping the same tab
+            initialLocation: branch == 1 || index == mapBranchToIndex(navigationShell.currentIndex),
           );
         },
         destinations: tabs,

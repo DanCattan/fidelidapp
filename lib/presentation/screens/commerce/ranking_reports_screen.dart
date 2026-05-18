@@ -206,10 +206,11 @@ class RankingReportsScreen extends ConsumerWidget {
       final file = File(path);
       await file.writeAsString(csv);
 
-      await Share.shareXFiles([
-        XFile(path),
-      ], text: 'Reporte de Rendimiento exportado.');
-    } catch (e) {
+      await Share.shareXFiles(
+        [XFile(path)],
+        text: 'Reporte de Rendimiento exportado.',
+      );
+    } on Exception catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,

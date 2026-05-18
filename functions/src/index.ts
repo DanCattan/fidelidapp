@@ -11,6 +11,7 @@
 //  subscription fields via the Firestore Security Rules.
 // ─────────────────────────────────────────────────────────────────────────────
 import * as functions from "firebase-functions/v2";
+import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as admin from "firebase-admin";
 
 admin.initializeApp();
@@ -59,6 +60,33 @@ export const generateQrToken = functions.https.onCall(
         const token = `${payloadBase64}.${signature}`;
 
         return { token, expiresAt };
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// getOfflineSecret
+// ─────────────────────────────────────────────────────────────────────────────
+export const getOfflineSecret = functions.https.onCall(
+    { memory: "128MiB", maxInstances: 50 },
+    async (request) => {
+        if (!request.auth) {
+            throw new functions.https.HttpsError("unauthenticated", "Se requiere autenticación.");
+        }
+        const clientId = request.auth.uid;
+        const clientRef = db.collection("clients").doc(clientId);
+        
+        const snap = await clientRef.get();
+        if (snap.exists) {
+            const data = snap.data()!;
+            if (data.offline_secret) {
+                return { secret: data.offline_secret };
+            }
+        }
+        
+        const secret = crypto.randomBytes(32).toString("hex");
+        await clientRef.set({ offline_secret: secret }, { merge: true });
+        
+        return { secret };
     }
 );
 
@@ -147,14 +175,7 @@ export const processTransaction = functions.https.onCall(
 
         const [payloadBase64, providedSignature] = tokenParts;
 
-        // Verify Signature
-        const expectedSignature = crypto.createHmac("sha256", QR_SECRET_KEY).update(payloadBase64).digest("base64");
-        if (expectedSignature !== providedSignature) {
-            console.log("!! processTransaction: Token signature mismatch.");
-            throw new functions.https.HttpsError("permission-denied", "El código QR es inválido o ha sido alterado.");
-        }
-
-        // Decode Payload
+        // Decode Payload first to check if it's offline
         let tokenData: any;
         try {
             const payloadJson = Buffer.from(payloadBase64, "base64").toString("utf-8");
@@ -165,14 +186,35 @@ export const processTransaction = functions.https.onCall(
 
         const clientId = tokenData.client_id;
         const expiresAtMs = tokenData.expires_at;
+        const isOfflineToken = tokenData.off === true;
 
         if (!clientId || !expiresAtMs) {
             throw new functions.https.HttpsError("invalid-argument", "El código QR está incompleto.");
         }
 
+        // Verify Signature
+        if (isOfflineToken) {
+            const clientSnap = await db.collection("clients").doc(clientId).get();
+            const offlineSecret = clientSnap.data()?.offline_secret;
+            if (!offlineSecret) {
+                throw new functions.https.HttpsError("permission-denied", "El cliente no tiene habilitado el modo offline.");
+            }
+            const expectedSignature = crypto.createHmac("sha256", offlineSecret).update(payloadBase64).digest("base64");
+            if (expectedSignature !== providedSignature) {
+                console.log("!! processTransaction: OFFLINE Token signature mismatch.");
+                throw new functions.https.HttpsError("permission-denied", "El código QR offline es inválido o alterado.");
+            }
+        } else {
+            const expectedSignature = crypto.createHmac("sha256", QR_SECRET_KEY).update(payloadBase64).digest("base64");
+            if (expectedSignature !== providedSignature) {
+                console.log("!! processTransaction: ONLINE Token signature mismatch.");
+                throw new functions.https.HttpsError("permission-denied", "El código QR es inválido o ha sido alterado.");
+            }
+        }
+
         // ── Expiration Check (with ±2min clock-skew tolerance) ──────────────
         const serverNow = Date.now();
-        const CLOCK_SKEW_MS = 120000; // 2 minutes
+        const CLOCK_SKEW_MS = isOfflineToken ? 300000 : 120000; // 5 mins for offline, 2 mins for online
         if (expiresAtMs + CLOCK_SKEW_MS < serverNow) {
             console.log(`!! processTransaction: Token expired for client ${clientId}. Expired at ${expiresAtMs}, server now ${serverNow}`);
             throw new functions.https.HttpsError(
@@ -794,6 +836,11 @@ export const processTransaction = functions.https.onCall(
                         last_redeem_date: new Date(serverNow).toISOString(),
                     });
 
+                    // Increment total_redemptions on the commerce document
+                    tx.update(commerceRef, {
+                        total_redemptions: admin.firestore.FieldValue.increment(1)
+                    });
+
                     // Decrement stock (if not unlimited and NOT a donation)
                     // Note: Usually donations might still decrement stock, but it depends on policy.
                     // For now, let's decrement stock if it's not unlimited.
@@ -1075,7 +1122,7 @@ export const confirmSession = functions.https.onCall(
             
             const [clientSnap, progressSnap] = await Promise.all([tx.get(clientRef), tx.get(progressRef)]);
             
-            let clientData = clientSnap.data() || { total_points: 0, tier: "bronze", display_name: "Cliente" };
+            let clientData = clientSnap.data() || { total_points: 0, tier: "bronze", display_name: "Cliente", visited_categories: [] };
             let progressData = progressSnap.data() || { 
                 client_id: clientId, commerce_id: commerceId, total_exp: 0, 
                 current_tier: "bronze", current_stamps: 0, redemptions_count: 0, total_visits: 0,
@@ -1102,9 +1149,34 @@ export const confirmSession = functions.https.onCall(
             let redemptionsCount = progressData.redemptions_count;
 
             const maxStamps = programData.stamp_amount || 10;
-            // Hybrid Leveling: Base EXP * Diversity is complex to calc here if we don't track diversity, 
-            // so we use a base category weight for now.
-            const expWeight = commerceSnap.data()!.exp_weight || 1.0; 
+            const commerceCategory = commerceSnap.data()!.category || "General";
+            const CATEGORY_WEIGHTS: Record<string, number> = {
+                "Joyería": 10.0,
+                "Tecnología": 10.0,
+                "Ropa": 2.0,
+                "Salud": 2.0,
+                "Restaurante": 1.5,
+                "Cafetería": 0.5,
+                "Panadería": 0.5,
+                "General": 1.0,
+            };
+            
+            // Hybrid Leveling: Base EXP category weight
+            let expWeight = commerceSnap.data()!.exp_weight;
+            if (!expWeight) {
+                // Try to find a partial match if exact match fails
+                const matchedKey = Object.keys(CATEGORY_WEIGHTS).find(k => commerceCategory.toLowerCase().includes(k.toLowerCase()));
+                expWeight = matchedKey ? CATEGORY_WEIGHTS[matchedKey] : 1.0;
+            }
+
+            // Diversity Multiplier
+            let visitedCategories: string[] = clientData.visited_categories || [];
+            if (!visitedCategories.includes(commerceCategory)) {
+                visitedCategories.push(commerceCategory);
+            }
+            let diversityMultiplier = 1.0;
+            if (visitedCategories.length >= 5) diversityMultiplier = 2.0;
+            else if (visitedCategories.length >= 3) diversityMultiplier = 1.5;
 
             for (const act of actions) {
                 if (act.type === 'add_stamp') {
@@ -1122,7 +1194,7 @@ export const confirmSession = functions.https.onCall(
                         }
                     }
 
-                    const globalExpGained = amount * 100 * expWeight;
+                    const globalExpGained = Math.floor(amount * 100 * expWeight * diversityMultiplier);
                     globalPoints += globalExpGained;
                     
                     tx.set(db.collection("transactions").doc(), {
@@ -1181,7 +1253,7 @@ export const confirmSession = functions.https.onCall(
                 processed_at: now.toISOString()
             };
 
-            tx.set(clientRef, { ...clientData, id: clientId, total_points: globalPoints, tier: globalTier }, { merge: true });
+            tx.set(clientRef, { ...clientData, id: clientId, total_points: globalPoints, tier: globalTier, visited_categories: visitedCategories }, { merge: true });
             tx.set(progressRef, { 
                 ...progressData, client_id: clientId, commerce_id: commerceId,
                 current_stamps: newStamps, total_visits: totalVisits, redemptions_count: redemptionsCount,
@@ -1400,6 +1472,11 @@ export const redeemGift = functions.https.onCall(
                     redeemed_at: nowIso,
                 });
 
+                // ── Increment total_redemptions on the commerce document ────
+                tx.update(commerceRef, {
+                    total_redemptions: admin.firestore.FieldValue.increment(1),
+                });
+
                 // ── Notifications ───────────────────────────────────────────
                 const clientRef = db.collection("clients").doc(clientId);
                 const logoUrl = commerce.logo_url || 'https://firebasestorage.googleapis.com/v0/b/fidelidapp-kgalth.appspot.com/o/assets%2Fdefault_commerce_logo.png?alt=media';
@@ -1499,4 +1576,136 @@ function _getDistance(lat1: number, lon1: number, lat2: number, lon2: number): n
         (1 - c((lon2 - lon1) * p)) / 2;
 
     return 12742 * Math.asin(Math.sqrt(a)) * 1000; // 2 * R; R = 6371 km
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// cronAbandono
+// Scheduled task to reactivate inactive users.
+// ─────────────────────────────────────────────────────────────────────────────
+export const cronAbandono = onSchedule(
+    {
+        schedule: "0 9 * * *", // Every day at 9:00 AM
+        timeZone: "America/Santiago",
+        memory: "256MiB",
+        maxInstances: 10,
+    },
+    async (event) => {
+        console.log("-> Iniciando Cron Job de Reactivación de Clientes...");
+        const now = new Date();
+        
+        const range7 = _getRangeTimestamps(now, 7);
+        const range30 = _getRangeTimestamps(now, 30);
+        const range60 = _getRangeTimestamps(now, 60);
+
+        await Promise.all([
+            _procesarInactividad(range7.start, range7.end, "7_days"),
+            _procesarInactividad(range30.start, range30.end, "30_days"),
+            _procesarInactividad(range60.start, range60.end, "60_days")
+        ]);
+        
+        console.log("-> Cron Job de Reactivación completado exitosamente.");
+    }
+);
+
+function _getRangeTimestamps(baseDate: Date, daysAgo: number) {
+    const start = new Date(baseDate);
+    start.setDate(baseDate.getDate() - daysAgo);
+    start.setHours(0, 0, 0, 0);
+
+    const end = new Date(baseDate);
+    end.setDate(baseDate.getDate() - daysAgo);
+    end.setHours(23, 59, 59, 999);
+
+    return {
+        start: start.toISOString(),
+        end: end.toISOString()
+    };
+}
+
+async function _procesarInactividad(start: string, end: string, segment: "7_days" | "30_days" | "60_days") {
+    console.log(`[Reactivación] Buscando segmento ${segment} entre ${start} y ${end}...`);
+    
+    const progressQuery = await db.collection("client_commerce_progress")
+        .where("last_transaction_date", ">=", start)
+        .where("last_transaction_date", "<=", end)
+        .get();
+
+    if (progressQuery.empty) {
+        console.log(`[Reactivación] No hay clientes para el segmento ${segment} hoy.`);
+        return;
+    }
+
+    console.log(`[Reactivación] Procesando ${progressQuery.docs.length} clientes en el segmento ${segment}`);
+
+    for (const doc of progressQuery.docs) {
+        const progress = doc.data();
+        const clientId = progress.client_id;
+        const commerceId = progress.commerce_id;
+
+        const userSnap = await db.collection("users").doc(clientId).get();
+        const fcmToken = userSnap.data()?.fcm_token;
+
+        if (!fcmToken) continue;
+
+        const commerceSnap = await db.collection("commerces").doc(commerceId).get();
+        const commerceName = commerceSnap.data()?.name || "tu local favorito";
+
+        let title = "";
+        let body = "";
+
+        if (segment === "7_days") {
+            title = `¡Te extrañamos en ${commerceName}! ☕`;
+            body = "No dejes enfriar tu racha de estampas. ¡Vuelve pronto por tu premio!";
+        } else if (segment === "30_days") {
+            title = `¡Regresa a ${commerceName}! ⚡`;
+            body = "Tu nivel de cliente te espera. Realiza una compra y recibe un boost de EXP.";
+        } else if (segment === "60_days") {
+            title = `¡Regalo Sorpresa Activado! 🎁`;
+            body = `Te hemos dejado un beneficio sorpresa especial en ${commerceName}. ¡Ábrelo hoy en la app!`;
+            await _crearRegaloSorpresaAutomatico(clientId, commerceId, commerceName);
+        }
+
+        const message: admin.messaging.Message = {
+            token: fcmToken,
+            notification: { title, body },
+            data: {
+                click_action: "FLUTTER_NOTIFICATION_CLICK",
+                type: "abandonment_reactivation",
+                commerceId: commerceId,
+            },
+            android: {
+                priority: "high",
+                notification: { sound: "default", clickAction: "FLUTTER_NOTIFICATION_CLICK" }
+            },
+            apns: {
+                payload: { aps: { sound: "default" } }
+            }
+        };
+
+        try {
+            await admin.messaging().send(message);
+        } catch (e) {
+            console.error(`[Reactivación] Error enviando push a cliente ${clientId}:`, e);
+        }
+    }
+}
+
+async function _crearRegaloSorpresaAutomatico(clientId: string, commerceId: string, commerceName: string) {
+    const giftId = `auto_gift_${Date.now()}`;
+    const giftRef = db.collection("clients").doc(clientId).collection("gifts").doc(giftId);
+    
+    const expiryDate = new Date();
+    expiryDate.setDate(expiryDate.getDate() + 7);
+
+    await giftRef.set({
+        id: giftId,
+        commerce_id: commerceId,
+        commerce_name: commerceName,
+        title: "Regalo de Retorno Especial",
+        description: "Un detalle de nuestra parte para darte la bienvenida de vuelta.",
+        is_redeemed: false,
+        created_at: new Date().toISOString(),
+        expires_at: expiryDate.toISOString(),
+        type: "surprise_reactivation"
+    });
 }
